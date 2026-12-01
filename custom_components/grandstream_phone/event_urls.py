@@ -89,8 +89,11 @@ def async_register_webhook(hass: HomeAssistant, entry: GrandstreamConfigEntry) -
 
 async def async_claim_slots(
     hass: HomeAssistant, entry: GrandstreamConfigEntry, *, take_over: bool = False
-) -> None:
-    """Point the handset's event URLs here, where that's allowed. Never raises."""
+) -> bool:
+    """Point the handset's event URLs here, where that's allowed. Never raises.
+
+    Returns whether every slot now points here.
+    """
     coordinator = entry.runtime_data
     webhook_id = entry.data[CONF_WEBHOOK_ID]
     try:
@@ -108,7 +111,7 @@ async def async_claim_slots(
             translation_key="no_url",
             translation_placeholders={"name": entry.title},
         )
-        return
+        return False
     ir.async_delete_issue(hass, DOMAIN, no_url_issue_id(entry))
 
     try:
@@ -116,7 +119,7 @@ async def async_claim_slots(
     except GrandstreamError as err:
         _LOGGER.warning("Could not set %s's event URLs: %s", entry.title, err)
         coordinator.push.state = "error"
-        return
+        return False
 
     coordinator.push.claimed = result.claimed
     coordinator.push.foreign = sorted(result.foreign)
@@ -137,9 +140,10 @@ async def async_claim_slots(
             },
             data={"entry_id": entry.entry_id},
         )
-    else:
-        coordinator.push.state = "active"
-        ir.async_delete_issue(hass, DOMAIN, slots_in_use_issue_id(entry))
+        return False
+    coordinator.push.state = "active"
+    ir.async_delete_issue(hass, DOMAIN, slots_in_use_issue_id(entry))
+    return True
 
 
 async def async_release_slots(

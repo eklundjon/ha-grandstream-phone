@@ -207,6 +207,10 @@
             "title": "Take over {name}'s event URLs?",
             "description": "These event URLs on {name} already point somewhere else ({hosts}): {events}. This is usually another Home Assistant instance that also has this handset, or a URL set by hand. Until they point here, those events reach this instance only through polling.\n\nTaking over replaces them with this instance's URLs, and whatever they pointed at stops receiving those events. Only do this if the other destination no longer needs them."
           }
+        },
+        "abort": {
+          "not_loaded": "{name} isn't loaded, so its event URLs can't be changed now. Try again once the integration entry is running.",
+          "take_over_failed": "Couldn't change {name}'s event URLs. The handset may be asleep or out of reach; try again in a minute."
         }
       }
     },
