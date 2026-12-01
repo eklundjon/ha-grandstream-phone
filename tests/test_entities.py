@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache_with_extra_data,
+)
 
 from custom_components.grandstream_phone.const import (
     DOMAIN,
@@ -377,6 +380,22 @@ async def test_power_save_switch_defaults_to_generic(
     assert hass.states.get(entity_id).state == STATE_OFF
     await hass.services.async_call("switch", "turn_on", {"entity_id": entity_id}, blocking=True)
     assert phone.values["82269"] == "0"
+
+
+async def test_power_save_switch_remembers_the_mode_across_restarts(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # U-APSD, turned off by an automation, then Home Assistant restarts.
+    # Turning it back on should still mean U-APSD.
+    entity_id = er.async_get(hass).async_get_or_create(
+        "switch", DOMAIN, f"{UNIQUE_ID}_wifi_power_save", suggested_object_id="wp826_10_wi_fi_power_save"
+    ).entity_id
+    mock_restore_cache_with_extra_data(hass, [(State(entity_id, STATE_OFF), {"last_mode": "4"})])
+    phone.values["82269"] = "3"
+    await _setup(hass, entry)
+    assert hass.states.get(entity_id).state == STATE_OFF
+    await hass.services.async_call("switch", "turn_on", {"entity_id": entity_id}, blocking=True)
+    assert phone.values["82269"] == "4"
 
 
 async def test_power_save_unknown_value(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:

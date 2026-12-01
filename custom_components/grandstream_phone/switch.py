@@ -9,6 +9,11 @@ from homeassistant.components.switch import SwitchEntity, SwitchEntityDescriptio
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import (
+    ExtraStoredData,
+    RestoredExtraData,
+    RestoreEntity,
+)
 
 from .const import KEY_DND, KEY_WIFI_POWER_SAVE
 from .coordinator import GrandstreamConfigEntry
@@ -81,11 +86,12 @@ class GrandstreamSwitch(GrandstreamValueEntity, SwitchEntity):
         await self._async_write("0")
 
 
-class GrandstreamPowerSaveSwitch(GrandstreamValueEntity, SwitchEntity):
+class GrandstreamPowerSaveSwitch(GrandstreamValueEntity, RestoreEntity, SwitchEntity):
     """Wi-Fi power save on (generic or U-APSD) or off.
 
     Turning it on restores the mode last seen, so a handset set to U-APSD isn't
     moved to generic power save. If it's never been seen on, generic it is.
+    The mode is kept across restarts, since power save may be off through one.
     """
 
     _last_mode = POWER_SAVE_MODES[0]
@@ -98,8 +104,16 @@ class GrandstreamPowerSaveSwitch(GrandstreamValueEntity, SwitchEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            mode = extra.as_dict().get("last_mode")
+            if mode in POWER_SAVE_MODES:
+                self._last_mode = mode
         if self.raw_value in POWER_SAVE_MODES:
             self._last_mode = self.raw_value
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        return RestoredExtraData({"last_mode": self._last_mode})
 
     @property
     def is_on(self) -> bool | None:
