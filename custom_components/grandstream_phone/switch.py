@@ -1,4 +1,4 @@
-"""Switch entities: do not disturb, auto-answer, Wi-Fi power save."""
+"""Switch entities: do not disturb, sound settings, auto-answer, Wi-Fi power save."""
 
 from __future__ import annotations
 
@@ -15,7 +15,15 @@ from homeassistant.helpers.restore_state import (
     RestoreEntity,
 )
 
-from .const import KEY_DND, KEY_WIFI_POWER_SAVE, key_auto_answer
+from .const import (
+    KEY_DND,
+    KEY_NOTIFICATION_SOUND,
+    KEY_SILENT_CHARGING,
+    KEY_VIBRATE_CALLS,
+    KEY_VIBRATE_NOTIFICATIONS,
+    KEY_WIFI_POWER_SAVE,
+    key_auto_answer,
+)
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator
 from .entity import GrandstreamValueEntity
 
@@ -36,6 +44,33 @@ SWITCHES = (
         key="do_not_disturb",
         translation_key="do_not_disturb",
         value_key=KEY_DND,
+    ),
+    # Sound settings, writable by `user` (WP826 fw 1.0.3.40).
+    GrandstreamSwitchDescription(
+        key="notification_sound",
+        translation_key="notification_sound",
+        value_key=KEY_NOTIFICATION_SOUND,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    GrandstreamSwitchDescription(
+        key="silent_while_charging",
+        translation_key="silent_while_charging",
+        value_key=KEY_SILENT_CHARGING,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    GrandstreamSwitchDescription(
+        key="vibrate_on_calls",
+        translation_key="vibrate_on_calls",
+        value_key=KEY_VIBRATE_CALLS,
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
+    ),
+    GrandstreamSwitchDescription(
+        key="vibrate_on_notifications",
+        translation_key="vibrate_on_notifications",
+        value_key=KEY_VIBRATE_NOTIFICATIONS,
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
     ),
 )
 

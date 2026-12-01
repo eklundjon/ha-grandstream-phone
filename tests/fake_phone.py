@@ -122,6 +122,14 @@ class FakePhone:
             "425": "0",
             "525": "0",
             "8486": "0",
+            # Sound settings the fixture lacks, as seen on WP826 handsets.
+            "hn_vol": "6",
+            "82311": "1",
+            "82312": "1",
+            "82314": "0",
+            "82315": "0",
+            "22651": "0",
+            "1439": "1",
             # The event URL settings ("Action URLs"), empty as shipped.
             **dict.fromkeys(EVENT_SLOT_KEYS, ""),
         }

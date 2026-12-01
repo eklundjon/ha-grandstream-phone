@@ -51,6 +51,12 @@
       },
       "auto_answer_delay": {
         "default": "mdi:timer-sand"
+      },
+      "speaker_volume": {
+        "default": "mdi:volume-high"
+      },
+      "earpiece_volume": {
+        "default": "mdi:phone-in-talk"
       }
     },
     "select": {
@@ -62,6 +68,15 @@
       },
       "missed_call_backlight": {
         "default": "mdi:phone-missed"
+      },
+      "ringer": {
+        "default": "mdi:bell-ring",
+        "state": {
+          "off": "mdi:bell-off"
+        }
+      },
+      "headset_ringing": {
+        "default": "mdi:headset"
       }
     },
     "sensor": {
@@ -104,6 +119,30 @@
         "default": "mdi:phone-in-talk",
         "state": {
           "off": "mdi:phone"
+        }
+      },
+      "notification_sound": {
+        "default": "mdi:bell",
+        "state": {
+          "off": "mdi:bell-off"
+        }
+      },
+      "silent_while_charging": {
+        "default": "mdi:power-plug",
+        "state": {
+          "off": "mdi:power-plug-off"
+        }
+      },
+      "vibrate_on_calls": {
+        "default": "mdi:vibrate",
+        "state": {
+          "off": "mdi:vibrate-off"
+        }
+      },
+      "vibrate_on_notifications": {
+        "default": "mdi:vibrate",
+        "state": {
+          "off": "mdi:vibrate-off"
         }
       }
     }

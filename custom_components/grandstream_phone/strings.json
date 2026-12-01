@@ -123,6 +123,12 @@
       },
       "auto_answer_delay": {
         "name": "Auto-answer delay"
+      },
+      "speaker_volume": {
+        "name": "Speaker volume"
+      },
+      "earpiece_volume": {
+        "name": "Earpiece volume"
       }
     },
     "select": {
@@ -154,6 +160,22 @@
           "always_on": "Always on",
           "timeout": "Off after backlight timeout",
           "dim": "Dim, always on"
+        }
+      },
+      "ringer": {
+        "name": "Ringer",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "on_no_fade_in": "On, without fade-in"
+        }
+      },
+      "headset_ringing": {
+        "name": "Ringing with a headset",
+        "state": {
+          "headset": "Headset only",
+          "headset_and_speaker": "Headset and speaker",
+          "speaker": "Speaker only"
         }
       }
     },
@@ -190,6 +212,18 @@
       },
       "auto_answer_account": {
         "name": "Account {account} auto-answer"
+      },
+      "notification_sound": {
+        "name": "Notification sound"
+      },
+      "silent_while_charging": {
+        "name": "Silent while charging"
+      },
+      "vibrate_on_calls": {
+        "name": "Vibrate on calls"
+      },
+      "vibrate_on_notifications": {
+        "name": "Vibrate on notifications"
       }
     }
   },
