@@ -48,6 +48,9 @@
       },
       "ring_volume": {
         "default": "mdi:volume-high"
+      },
+      "auto_answer_delay": {
+        "default": "mdi:timer-sand"
       }
     },
     "select": {
@@ -95,6 +98,12 @@
         "default": "mdi:wifi-cog",
         "state": {
           "off": "mdi:wifi"
+        }
+      },
+      "auto_answer_account": {
+        "default": "mdi:phone-in-talk",
+        "state": {
+          "off": "mdi:phone"
         }
       }
     }

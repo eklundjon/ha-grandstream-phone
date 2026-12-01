@@ -1,4 +1,4 @@
-"""Switch entities: do not disturb, Wi-Fi power save."""
+"""Switch entities: do not disturb, auto-answer, Wi-Fi power save."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from homeassistant.helpers.restore_state import (
     RestoreEntity,
 )
 
-from .const import KEY_DND, KEY_WIFI_POWER_SAVE
-from .coordinator import GrandstreamConfigEntry
+from .const import KEY_DND, KEY_WIFI_POWER_SAVE, key_auto_answer
+from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator
 from .entity import GrandstreamValueEntity
 
 PARALLEL_UPDATES = 1
@@ -25,6 +25,7 @@ PARALLEL_UPDATES = 1
 @dataclass(frozen=True, kw_only=True)
 class GrandstreamSwitchDescription(SwitchEntityDescription):
     value_key: str
+    account: int | None = None
 
 
 SWITCHES = (
@@ -37,6 +38,26 @@ SWITCHES = (
         value_key=KEY_DND,
     ),
 )
+
+
+
+def account_switches(coordinator: GrandstreamCoordinator) -> list[GrandstreamSwitchDescription]:
+    """Auto-answer for each SIP account, e.g. for a dedicated intercom line.
+
+    Verified on WP826 fw 1.0.3.40: writable by `user` for accounts 1-3.
+    """
+    return [
+        GrandstreamSwitchDescription(
+            key=f"auto_answer_{account.number}",
+            translation_key="auto_answer_account",
+            account=account.number,
+            value_key=key,
+            entity_category=EntityCategory.CONFIG,
+            entity_registry_enabled_default=account.configured,
+        )
+        for account in coordinator.accounts
+        if (key := key_auto_answer(account.number)) is not None
+    ]
 
 
 # The handset's Wi-Fi power saving trades reachability for battery: with it on
@@ -63,7 +84,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[SwitchEntity] = [
         GrandstreamSwitch(coordinator, description, description.value_key)
-        for description in SWITCHES
+        for description in (*SWITCHES, *account_switches(coordinator))
     ]
     entities.append(GrandstreamPowerSaveSwitch(coordinator, POWER_SAVE, KEY_WIFI_POWER_SAVE))
     async_add_entities(entities)

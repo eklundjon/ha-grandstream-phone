@@ -1,19 +1,20 @@
-"""Number entities: LCD brightness and ring volume."""
+"""Number entities: LCD brightness, ring volume and auto-answer delay."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from homeassistant.components.number import (
+    NumberDeviceClass,
     NumberEntity,
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import KEY_LCD_BRIGHTNESS, KEY_RING_VOLUME
+from .const import KEY_AUTO_ANSWER_DELAY, KEY_LCD_BRIGHTNESS, KEY_RING_VOLUME
 from .coordinator import GrandstreamConfigEntry
 from .entity import GrandstreamValueEntity
 
@@ -49,6 +50,20 @@ NUMBERS = (
         native_max_value=10,
         native_step=1,
         mode=NumberMode.SLIDER,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    # How long a call rings before an account with auto-answer on picks it
+    # up; phone-wide. WP826 fw 1.0.3.40 ignores writes above 10.
+    GrandstreamNumberDescription(
+        key="auto_answer_delay",
+        translation_key="auto_answer_delay",
+        value_key=KEY_AUTO_ANSWER_DELAY,
+        device_class=NumberDeviceClass.DURATION,
+        native_min_value=0,
+        native_max_value=10,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        mode=NumberMode.BOX,
         entity_category=EntityCategory.CONFIG,
     ),
 )

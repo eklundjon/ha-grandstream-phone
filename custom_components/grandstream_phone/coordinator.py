@@ -36,6 +36,7 @@ from .const import (
     KEY_DND,
     POLLED_KEYS,
     key_account_registered,
+    key_auto_answer,
     key_unread_voicemail,
 )
 from .push import BATTERY_SLOTS, EVENT_SLOTS
@@ -262,7 +263,7 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             for a in accounts
             if isinstance(a, dict) and str(a.get("id", "")).isdigit()
         ]
-        # Account 1's keys are in POLLED_KEYS already.
+        # Account 1's status keys are in POLLED_KEYS already.
         self._polled_keys = (
             *POLLED_KEYS,
             *(
@@ -273,6 +274,11 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                     key_account_registered(account.number),
                     key_unread_voicemail(account.number),
                 )
+            ),
+            *(
+                key
+                for account in self.accounts
+                if (key := key_auto_answer(account.number)) is not None
             ),
         )
 

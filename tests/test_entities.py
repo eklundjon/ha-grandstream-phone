@@ -238,6 +238,46 @@ async def test_configured_account_without_voicemail_value(
     assert _state(hass, "sensor", "unread_voicemail_2") == STATE_UNAVAILABLE
 
 
+# ---- auto-answer ----------------------------------------------------------- #
+
+
+async def test_auto_answer_per_account(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # Account 2 set up as an intercom line; account 3 unused.
+    phone.accounts[1] = {**phone.accounts[1], "sip_id": "20"}
+    await _setup(hass, entry)
+    registry = er.async_get(hass)
+    assert registry.async_get(_entity_id(hass, "switch", "auto_answer_1")).disabled_by is None
+    assert registry.async_get(_entity_id(hass, "switch", "auto_answer_3")).disabled_by is (
+        er.RegistryEntryDisabler.INTEGRATION
+    )
+    entity_id = _entity_id(hass, "switch", "auto_answer_2")
+    assert hass.states.get(entity_id).attributes["friendly_name"].endswith("Account 2 auto-answer")
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+    # Each account's own P-number, not a pattern.
+    await hass.services.async_call("switch", "turn_on", {"entity_id": entity_id}, blocking=True)
+    assert (phone.values["90"], phone.values["425"], phone.values["525"]) == ("0", "1", "0")
+    assert hass.states.get(entity_id).state == STATE_ON
+
+    # Changed on the handset: picked up by the next poll.
+    phone.values["425"] = "0"
+    await _refresh(hass, entry)
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+
+async def test_auto_answer_delay(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
+    await _setup(hass, entry)
+    assert _state(hass, "number", "auto_answer_delay") == "0.0"
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": _entity_id(hass, "number", "auto_answer_delay"), "value": 3},
+        blocking=True,
+    )
+    assert phone.values["8486"] == "3"
+
+
 async def test_select_keypad_backlight(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
     await _setup(hass, entry)
     await hass.services.async_call(
