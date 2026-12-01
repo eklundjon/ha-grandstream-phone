@@ -363,32 +363,30 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                 return
             self._last_call_push = (*key, now)
 
+        calls: list[tuple[str, dict[str, str]]] = []
         if event == "idle" and self._caller is not None and self._caller[2]:
             # An outgoing call hung up before it was answered ends with idle
             # alone, no terminated. A terminated would have cleared the call.
             # An incoming call is left alone: its idle comes just before missed.
             number, name, _ = self._caller
             self._caller = None
-            async_dispatcher_send(
-                self.hass,
-                signal_call(self.config_entry.entry_id),
-                CALL_EVENT_TYPES["terminated"],
-                {"number": number, "name": name},
-            )
+            calls.append((CALL_EVENT_TYPES["terminated"], {"number": number, "name": name}))
         if event in CALL_EVENT_TYPES:
             attributes = self._call_attributes(event, params)
-            async_dispatcher_send(
-                self.hass,
-                signal_call(self.config_entry.entry_id),
-                CALL_EVENT_TYPES[event],
-                attributes,
-            )
+            calls.append((CALL_EVENT_TYPES[event], attributes))
             # Match the hang-up to the right line by the corrected number.
             params = {**params, "r": attributes["number"]}
         if self.data is not None:
             updated = apply_push(self.data, event, params)
             if updated is not self.data:
                 self.async_set_updated_data(updated)
+        # Fire call events only now. After a failed poll the entities are
+        # unavailable until the update above; an event fired before it would
+        # show up as a change from unavailable, which automations ignore.
+        for event_type, attributes in calls:
+            async_dispatcher_send(
+                self.hass, signal_call(self.config_entry.entry_id), event_type, attributes
+            )
         if event in EVENT_SLOTS.values():
             # Confirm with what the handset reports, rather than wait for the poll.
             self.hass.async_create_task(self.async_request_refresh())

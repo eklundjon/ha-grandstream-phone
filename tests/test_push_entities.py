@@ -8,9 +8,16 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler
-from homeassistant.const import CONF_WEBHOOK_ID, STATE_OFF, STATE_ON, STATE_UNKNOWN
+from homeassistant.const import (
+    CONF_WEBHOOK_ID,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
@@ -225,6 +232,34 @@ async def test_outgoing_call_cancelled_while_ringing_ends(
     await _push(hass, client, entry, "idle")
     await _push(hass, client, entry, "missed", r="10", n="10")
     assert fired == [("incoming", "10", "Kitchen Phone"), ("missed", "10", "Kitchen Phone")]
+
+
+async def test_call_after_a_failed_poll_fires_from_available(
+    hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # A missed poll (common with Wi-Fi power save) leaves the entities
+    # unavailable. The call that wakes the handset must not fire as a change
+    # from unavailable: automations skip those as stale replays.
+    await _setup(hass, entry)
+    client = await hass_client_no_auth()
+    coordinator = entry.runtime_data
+    entity_id = _entity_id(hass, "event", "call")
+    changes: list[tuple[str, str]] = []
+
+    @callback
+    def record(event: Event) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        changes.append((old.state if old else "", new.attributes.get("event_type", new.state)))
+
+    phone.transport_errors = [aiohttp.ClientConnectionError()] * 2
+    await coordinator.async_refresh()
+    assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+    async_track_state_change_event(hass, entity_id, record)
+
+    with patch.object(coordinator, "async_request_refresh", AsyncMock()):
+        await _push(hass, client, entry, "incoming", **CALLER)
+    assert changes[-1] == (STATE_UNKNOWN, "incoming")
+    assert all(new != STATE_UNAVAILABLE for _, new in changes)
 
 
 async def test_repeated_call_event_is_dropped(
