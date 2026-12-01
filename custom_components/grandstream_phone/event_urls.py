@@ -158,9 +158,11 @@ async def async_release_slots(
             entry.title,
             err,
         )
-        return
-    if cleared:
-        _LOGGER.info("Cleared %d event URLs from %s", len(cleared), entry.title)
+    else:
+        if cleared:
+            _LOGGER.info("Cleared %d event URLs from %s", len(cleared), entry.title)
+    # Even if the handset was out of reach: the issues are about claiming its
+    # slots, which this entry has stopped doing.
     for issue_id in (slots_in_use_issue_id(entry), no_url_issue_id(entry)):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 

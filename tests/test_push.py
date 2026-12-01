@@ -282,6 +282,27 @@ async def test_disabling_the_entry_releases_only_ours(
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"slots_in_use_{entry.entry_id}") is None
 
 
+@pytest.mark.parametrize("how", ["disable", "remove"])
+async def test_issues_go_even_if_the_handset_is_unreachable(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None, how: str
+) -> None:
+    phone.values["8310"] = FOREIGN
+    await _setup(hass, entry)
+    issue_id = f"slots_in_use_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+    phone.transport_errors = [aiohttp.ClientError("gone")] * 20
+    if how == "disable":
+        assert await hass.config_entries.async_set_disabled_by(
+            entry.entry_id, ConfigEntryDisabler.USER
+        )
+    else:
+        assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert phone.values["8310"] == FOREIGN
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
 async def test_removing_the_entry_releases(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None
 ) -> None:
