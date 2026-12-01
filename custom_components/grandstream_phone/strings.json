@@ -224,6 +224,24 @@
       },
       "vibrate_on_notifications": {
         "name": "Vibrate on notifications"
+      },
+      "led_incoming_call": {
+        "name": "Incoming call LED"
+      },
+      "led_missed_call": {
+        "name": "Missed call LED"
+      },
+      "led_charging": {
+        "name": "Charging LED"
+      },
+      "led_charged": {
+        "name": "Charged LED"
+      },
+      "led_voicemail": {
+        "name": "Voicemail LED"
+      },
+      "led_message": {
+        "name": "Message LED"
       }
     }
   },

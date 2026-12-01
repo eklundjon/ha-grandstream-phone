@@ -329,6 +329,28 @@ async def test_sound_writes(
     assert phone.values[pvalue] == written
 
 
+# ---- notification LEDs ------------------------------------------------------ #
+
+
+async def test_led_switches(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
+    await _setup(hass, entry)
+    registry = er.async_get(hass)
+    for reason in ("incoming_call", "missed_call", "charging", "charged", "voicemail", "message"):
+        entity_id = _entity_id(hass, "switch", f"led_{reason}")
+        assert entity_id is not None, reason
+        assert registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+        registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = _entity_id(hass, "switch", "led_missed_call")
+    assert hass.states.get(entity_id).state == STATE_OFF
+    assert hass.states.get(entity_id).attributes["friendly_name"].endswith("Missed call LED")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": entity_id}, blocking=True)
+    assert phone.values["82286"] == "1"
+    assert phone.values["82285"] == "0"
+
+
 async def test_select_keypad_backlight(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
     await _setup(hass, entry)
     await hass.services.async_call(

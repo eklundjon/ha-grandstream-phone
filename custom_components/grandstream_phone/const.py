@@ -39,6 +39,15 @@ KEY_VIBRATE_CALLS = "82314"  # 0/1
 KEY_VIBRATE_NOTIFICATIONS = "82315"  # 0/1
 KEY_SILENT_CHARGING = "22651"  # 0/1: silent while on the charger
 KEY_HEADSET_RING = "1439"  # with a headset: 0 ring it only, 1 it and the speaker, 2 speaker only
+# Notification LED, per reason it lights: 0/1 each. Writable by `user` (1.0.3.40).
+LED_KEYS = {
+    "incoming_call": "82285",
+    "missed_call": "82286",
+    "charging": "82287",
+    "charged": "82288",
+    "voicemail": "82289",
+    "message": "82290",  # instant message
+}
 
 
 # Per SIP account (1-3 on WP826). The handset answers these for any account
@@ -84,6 +93,7 @@ POLLED_KEYS = (
     KEY_VIBRATE_NOTIFICATIONS,
     KEY_SILENT_CHARGING,
     KEY_HEADSET_RING,
+    *LED_KEYS.values(),
 )
 
 # Where to report a model that isn't in VERIFIED_MODELS.
