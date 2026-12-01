@@ -155,3 +155,29 @@ async def test_dnd_follows_entity_inverted(hass: HomeAssistant) -> None:
     hass.states.async_set("input_boolean.sleep_mode", "on")
     await hass.async_block_till_done()
     assert len(turn_off) == 1
+
+
+@pytest.mark.parametrize("name", ["missed_call_notification", "pause_media_during_calls"])
+async def test_first_call_ever_triggers(hass: HomeAssistant, name: str) -> None:
+    # A new event entity is unknown until its first event; that event counts.
+    # A change from unavailable doesn't: it's the last event coming back.
+    assert await async_setup_component(hass, "scene", {})
+    hass.states.async_set(CALL, "unknown")
+    hass.states.async_set(PLAYER, "playing", PLAYER_ATTRS)
+    hass.states.async_set("media_player.kitchen", "idle", PLAYER_ATTRS)
+    notify = async_mock_service(hass, "test", "notify")
+    pause = async_mock_service(hass, "media_player", "media_pause")
+    await _start(hass, name)
+
+    event = "missed" if name == "missed_call_notification" else "incoming"
+    hass.states.async_set(CALL, "unavailable")
+    await hass.async_block_till_done()
+    _call(hass, event, 1, number="10", name="Kitchen Phone")
+    await hass.async_block_till_done()
+    assert notify == [] and pause == []
+
+    hass.states.async_set(CALL, "unknown")
+    await hass.async_block_till_done()
+    _call(hass, event, 2, number="10", name="Kitchen Phone")
+    await hass.async_block_till_done()
+    assert len(notify) + len(pause) == 1

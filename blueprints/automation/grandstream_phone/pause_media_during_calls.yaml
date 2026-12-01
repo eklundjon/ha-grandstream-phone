@@ -48,9 +48,10 @@ mode: queued
 triggers:
   - trigger: state
     entity_id: !input call_events
+    # Not from unavailable: when an entity comes back, its state is the last
+    # event again, a replay. From unknown is a real first event.
     not_from:
       - unavailable
-      - unknown
     not_to:
       - unavailable
       - unknown
