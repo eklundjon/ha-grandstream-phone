@@ -473,6 +473,24 @@ async def test_no_on_charger_for_user(hass: HomeAssistant, phone: FakePhone, ent
     assert _entity_id(hass, "binary_sensor", "on_charger") is None
 
 
+async def test_admin_only_entities_go_when_the_login_is_user(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # Set up as admin, then reauthenticated as user: the battery entities
+    # leave the registry rather than stay behind, unavailable.
+    phone.role = "admin"
+    await _setup(hass, entry)
+    assert _entity_id(hass, "sensor", "battery") is not None
+    assert _entity_id(hass, "binary_sensor", "on_charger") is not None
+
+    phone.role = "user"
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _entity_id(hass, "sensor", "battery") is None
+    assert _entity_id(hass, "binary_sensor", "on_charger") is None
+    assert _entity_id(hass, "binary_sensor", "battery_low") is not None
+
+
 # ---- last pushed event, diagnostics ------------------------------------------------ #
 
 

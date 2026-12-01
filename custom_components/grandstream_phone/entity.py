@@ -2,12 +2,36 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import GrandstreamCoordinator
+
+
+def _unique_id(entry: ConfigEntry, key: str) -> str:
+    return f"{entry.unique_id or entry.entry_id}_{key}"
+
+
+@callback
+def async_remove_entities(
+    hass: HomeAssistant, entry: ConfigEntry, platform: str, descriptions: Iterable[EntityDescription]
+) -> None:
+    """Drop the registry entries of entities this handset no longer provides.
+
+    The battery entities, say, after reauthenticating as `user` instead of
+    `admin`. Left in the registry, they'd stay around as unavailable.
+    """
+    registry = er.async_get(hass)
+    for description in descriptions:
+        if entity_id := registry.async_get_entity_id(platform, DOMAIN, _unique_id(entry, description.key)):
+            registry.async_remove(entity_id)
 
 
 class GrandstreamEntity(CoordinatorEntity[GrandstreamCoordinator]):
@@ -27,7 +51,7 @@ class GrandstreamEntity(CoordinatorEntity[GrandstreamCoordinator]):
         self.entity_description = description
         entry = coordinator.config_entry
         device_id = entry.unique_id or entry.entry_id
-        self._attr_unique_id = f"{device_id}_{description.key}"
+        self._attr_unique_id = _unique_id(entry, description.key)
         # Per-account entities name their account ("Account 2 SIP registered").
         if (account := getattr(description, "account", None)) is not None:
             self._attr_translation_placeholders = {"account": str(account)}
