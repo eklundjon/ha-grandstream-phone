@@ -1,4 +1,4 @@
-"""Switch entities: do not disturb, sound settings, auto-answer, Wi-Fi power save."""
+"""Switch entities: DND, sound settings, LEDs, auto-answer and Wi-Fi power save."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from .const import (
     KEY_VIBRATE_CALLS,
     KEY_VIBRATE_NOTIFICATIONS,
     KEY_WIFI_POWER_SAVE,
+    LED_KEYS,
     key_auto_answer,
 )
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator
@@ -71,6 +72,18 @@ SWITCHES = (
         value_key=KEY_VIBRATE_NOTIFICATIONS,
         entity_category=EntityCategory.CONFIG,
         entity_registry_enabled_default=False,
+    ),
+    # Whether the notification LED lights for each reason. Set and forget,
+    # so disabled by default.
+    *(
+        GrandstreamSwitchDescription(
+            key=f"led_{reason}",
+            translation_key=f"led_{reason}",
+            value_key=key,
+            entity_category=EntityCategory.CONFIG,
+            entity_registry_enabled_default=False,
+        )
+        for reason, key in LED_KEYS.items()
     ),
 )
 

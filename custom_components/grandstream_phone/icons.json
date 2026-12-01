@@ -144,6 +144,24 @@
         "state": {
           "off": "mdi:vibrate-off"
         }
+      },
+      "led_incoming_call": {
+        "default": "mdi:phone-ring"
+      },
+      "led_missed_call": {
+        "default": "mdi:phone-missed"
+      },
+      "led_charging": {
+        "default": "mdi:battery-charging"
+      },
+      "led_charged": {
+        "default": "mdi:battery"
+      },
+      "led_voicemail": {
+        "default": "mdi:voicemail"
+      },
+      "led_message": {
+        "default": "mdi:message-text"
       }
     }
   }
