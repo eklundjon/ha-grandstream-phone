@@ -345,6 +345,22 @@ async def test_pushed_events_update_entities_without_a_fetch(
         assert _state(hass, "switch", "do_not_disturb").state == STATE_ON
 
 
+async def test_each_push_updates_entities_once(
+    hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    await _setup(hass, entry)
+    client = await hass_client_no_auth()
+    coordinator = entry.runtime_data
+    updates: list[None] = []
+    remove = coordinator.async_add_listener(lambda: updates.append(None))
+    with patch.object(coordinator, "async_request_refresh", AsyncMock()):
+        await _push(hass, client, entry, "incoming", **CALLER)  # changes the data
+        assert len(updates) == 1
+        await _push(hass, client, entry, "busy")  # doesn't, but is still news
+        assert len(updates) == 2
+    remove()
+
+
 # ---- battery low --------------------------------------------------------------- #
 
 

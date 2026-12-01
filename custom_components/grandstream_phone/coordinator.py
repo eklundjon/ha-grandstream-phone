@@ -383,10 +383,12 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             calls.append((CALL_EVENT_TYPES[event], attributes))
             # Match the hang-up to the right line by the corrected number.
             params = {**params, "r": attributes["number"]}
-        if self.data is not None:
-            updated = apply_push(self.data, event, params)
-            if updated is not self.data:
-                self.async_set_updated_data(updated)
+        updated = apply_push(self.data, event, params) if self.data is not None else None
+        if updated is not None and updated is not self.data:
+            self.async_set_updated_data(updated)
+        else:
+            # Still news: the last pushed event sensor shows every push.
+            self.async_update_listeners()
         # Fire call events only now. After a failed poll the entities are
         # unavailable until the update above; an event fired before it would
         # show up as a change from unavailable, which automations ignore.
@@ -397,7 +399,6 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         if event in EVENT_SLOTS.values():
             # Confirm with what the handset reports, rather than wait for the poll.
             self.hass.async_create_task(self.async_request_refresh())
-        self.async_update_listeners()
 
     def _call_attributes(self, event: str, params: Mapping[str, str]) -> dict[str, str]:
         """The other party's details for a call event.
