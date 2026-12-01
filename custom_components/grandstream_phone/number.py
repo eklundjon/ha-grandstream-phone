@@ -79,4 +79,8 @@ class GrandstreamNumber(GrandstreamValueEntity, NumberEntity):
             return None
 
     async def async_set_native_value(self, value: float) -> None:
-        await self._async_write(str(int(round(value))))
+        # Home Assistant checks the range but not the step, so an action can
+        # ask for 25 % brightness, which the handset's 10 % steps don't have.
+        low, step = self.native_min_value, self.native_step or 1
+        steps = int((value - low) / step + 0.5)
+        await self._async_write(str(int(low + steps * step)))

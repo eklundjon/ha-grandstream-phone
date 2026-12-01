@@ -13,9 +13,16 @@ from homeassistant.components.automation.config import (
 from homeassistant.components.blueprint.models import Blueprint, BlueprintInputs
 from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util.yaml import load_yaml_dict
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
+
+from custom_components.grandstream_phone.sensor import SENSORS
 
 BLUEPRINTS = Path(__file__).parent.parent / "blueprints" / "automation" / "grandstream_phone"
 
@@ -155,3 +162,96 @@ async def test_dnd_follows_entity_inverted(hass: HomeAssistant) -> None:
     hass.states.async_set("input_boolean.sleep_mode", "on")
     await hass.async_block_till_done()
     assert len(turn_off) == 1
+
+
+@pytest.mark.parametrize("name", ["missed_call_notification", "pause_media_during_calls"])
+async def test_first_call_ever_triggers(hass: HomeAssistant, name: str) -> None:
+    # A new event entity is unknown until its first event; that event counts.
+    # A change from unavailable doesn't: it's the last event coming back.
+    assert await async_setup_component(hass, "scene", {})
+    hass.states.async_set(CALL, "unknown")
+    hass.states.async_set(PLAYER, "playing", PLAYER_ATTRS)
+    hass.states.async_set("media_player.kitchen", "idle", PLAYER_ATTRS)
+    notify = async_mock_service(hass, "test", "notify")
+    pause = async_mock_service(hass, "media_player", "media_pause")
+    await _start(hass, name)
+
+    event = "missed" if name == "missed_call_notification" else "incoming"
+    hass.states.async_set(CALL, "unavailable")
+    await hass.async_block_till_done()
+    _call(hass, event, 1, number="10", name="Kitchen Phone")
+    await hass.async_block_till_done()
+    assert notify == [] and pause == []
+
+    hass.states.async_set(CALL, "unknown")
+    await hass.async_block_till_done()
+    _call(hass, event, 2, number="10", name="Kitchen Phone")
+    await hass.async_block_till_done()
+    assert len(notify) + len(pause) == 1
+
+
+# The Call state sensor's options, which is how the blueprint finds it.
+CALL_STATE_ATTRS = {"options": next(d.options for d in SENSORS if d.key == "call_state")}
+
+
+def _handset(hass: HomeAssistant, name: str) -> tuple[str, str]:
+    """A handset device with a Call event entity and a Call state sensor."""
+    entry = MockConfigEntry(domain="grandstream_phone")
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("grandstream_phone", name)}
+    )
+    ent_reg = er.async_get(hass)
+    event = ent_reg.async_get_or_create(
+        "event", "grandstream_phone", f"{name}_call", device_id=device.id,
+        suggested_object_id=f"{name}_call",
+    ).entity_id
+    sensor = ent_reg.async_get_or_create(
+        "sensor", "grandstream_phone", f"{name}_call_state", device_id=device.id,
+        suggested_object_id=f"{name}_call_state",
+    ).entity_id
+    hass.states.async_set(sensor, "idle", CALL_STATE_ATTRS)
+    return event, sensor
+
+
+
+async def test_pause_media_waits_for_every_call_to_end(hass: HomeAssistant) -> None:
+    # Call waiting: a second call rings during the first and goes unanswered.
+    # Its missed event mustn't resume the music while the first call is up.
+    assert await async_setup_component(hass, "scene", {})
+    call, call_state = _handset(hass, "kitchen")
+    other_call, other_state = _handset(hass, "garage")
+    hass.states.async_set(call, "2026-11-06T19:00:00+00:00", {"event_type": "ended"})
+    hass.states.async_set(other_call, "2026-11-06T19:00:00+00:00", {"event_type": "ended"})
+    hass.states.async_set(PLAYER, "playing", PLAYER_ATTRS)
+    hass.states.async_set("media_player.kitchen", "idle", PLAYER_ATTRS)
+    pause = async_mock_service(hass, "media_player", "media_pause")
+    play = async_mock_service(hass, "media_player", "media_play")
+    await _start(hass, "pause_media_during_calls", call_events=[call, other_call])
+
+    def fire(entity_id: str, event_type: str, n: int) -> None:
+        hass.states.async_set(entity_id, f"2026-11-06T20:00:{n:02d}+00:00", {"event_type": event_type})
+
+    hass.states.async_set(call_state, "ringing", CALL_STATE_ATTRS)
+    fire(call, "incoming", 1)
+    await hass.async_block_till_done()
+    assert len(pause) == 1
+    hass.states.async_set(PLAYER, "paused", PLAYER_ATTRS)
+
+    # The second call rings and is missed; the first is still connected.
+    hass.states.async_set(call_state, "connected", CALL_STATE_ATTRS)
+    fire(call, "incoming", 2)
+    fire(call, "missed", 3)
+    await hass.async_block_till_done()
+    assert play == []
+
+    # A ring group: the other handset's missed call while this one talks.
+    fire(other_call, "missed", 4)
+    await hass.async_block_till_done()
+    assert play == []
+
+    hass.states.async_set(call_state, "idle", CALL_STATE_ATTRS)
+    fire(call, "ended", 5)
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in play] == [PLAYER]
+    assert hass.states.get(other_state).state == "idle"

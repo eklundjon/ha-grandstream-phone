@@ -19,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import KEY_UNREAD_VOICEMAIL, key_unread_voicemail
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator, GrandstreamData
-from .entity import GrandstreamEntity
+from .entity import GrandstreamEntity, async_remove_entities
 
 PARALLEL_UPDATES = 0
 
@@ -146,6 +146,9 @@ async def async_setup_entry(
         for description in (*SENSORS, *account_sensors(coordinator))
         if description.exists_fn(coordinator)
     ]
+    async_remove_entities(
+        hass, entry, "sensor", (d for d in SENSORS if not d.exists_fn(coordinator))
+    )
     entities.append(GrandstreamLastEventSensor(coordinator, LAST_EVENT))
     async_add_entities(entities)
 

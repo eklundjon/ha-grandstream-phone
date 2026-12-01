@@ -180,6 +180,59 @@ async def test_take_over_repair(
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
 
 
+async def _fix(hass: HomeAssistant, hass_client, issue_id: str) -> dict:
+    """Run the issue's fix flow through the repairs API, as the UI does."""
+    client = await hass_client()
+    resp = await client.post("/api/repairs/issues/fix", json={"handler": DOMAIN, "issue_id": issue_id})
+    assert resp.status == 200
+    flow = await resp.json()
+    assert flow["step_id"] == "confirm"
+    resp = await client.post(f"/api/repairs/issues/fix/{flow['flow_id']}", json={})
+    assert resp.status == 200
+    return await resp.json()
+
+
+async def test_take_over_repair_stays_when_the_handset_is_unreachable(
+    hass: HomeAssistant, hass_client, phone: FakePhone, entry: MockConfigEntry, internal_url: None
+) -> None:
+    phone.values["8310"] = FOREIGN
+    await _setup(hass, entry)
+    assert await async_setup_component(hass, "repairs", {})
+    issue_id = f"slots_in_use_{entry.entry_id}"
+
+    # Asleep: the slots can't be read, let alone written.
+    phone.transport_errors = [aiohttp.ClientError("gone")] * 2
+    result = await _fix(hass, hass_client, issue_id)
+    assert result["type"] == "abort"
+    assert result["reason"] == "take_over_failed"
+    assert phone.values["8310"] == FOREIGN
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+    # Awake again, the same issue fixes it.
+    result = await _fix(hass, hass_client, issue_id)
+    assert result["type"] == "create_entry"
+    assert set(_ours(phone, entry)) == set(EVENT_SLOT_KEYS)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_take_over_repair_needs_a_loaded_entry(
+    hass: HomeAssistant, hass_client, phone: FakePhone, entry: MockConfigEntry, internal_url: None
+) -> None:
+    phone.values["8310"] = FOREIGN
+    await _setup(hass, entry)
+    assert await async_setup_component(hass, "repairs", {})
+    issue_id = f"slots_in_use_{entry.entry_id}"
+    # A plain unload (as for a reload) leaves the issue and the stale runtime data.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    writes = len(phone.calls_to("/cgi-bin/config_update"))
+
+    result = await _fix(hass, hass_client, issue_id)
+    assert result["type"] == "abort"
+    assert result["reason"] == "not_loaded"
+    assert len(phone.calls_to("/cgi-bin/config_update")) == writes
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+
 async def test_no_internal_url(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
     # Without an internal URL, Home Assistant falls back to its detected local
     # address; this is the case where it has nothing at all.
@@ -227,6 +280,27 @@ async def test_disabling_the_entry_releases_only_ours(
     assert _ours(phone, entry) == {}
     assert phone.values["8310"] == FOREIGN
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"slots_in_use_{entry.entry_id}") is None
+
+
+@pytest.mark.parametrize("how", ["disable", "remove"])
+async def test_issues_go_even_if_the_handset_is_unreachable(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None, how: str
+) -> None:
+    phone.values["8310"] = FOREIGN
+    await _setup(hass, entry)
+    issue_id = f"slots_in_use_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+    phone.transport_errors = [aiohttp.ClientError("gone")] * 20
+    if how == "disable":
+        assert await hass.config_entries.async_set_disabled_by(
+            entry.entry_id, ConfigEntryDisabler.USER
+        )
+    else:
+        assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert phone.values["8310"] == FOREIGN
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_removing_the_entry_releases(

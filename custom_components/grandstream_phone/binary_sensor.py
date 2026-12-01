@@ -18,7 +18,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import KEY_ACCOUNT_REGISTERED, key_account_registered
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator, GrandstreamData
-from .entity import GrandstreamEntity
+from .entity import GrandstreamEntity, async_remove_entities
 from .sensor import line_state
 
 PARALLEL_UPDATES = 0
@@ -110,6 +110,9 @@ async def async_setup_entry(
         for description in (*BINARY_SENSORS, *account_binary_sensors(coordinator))
         if description.exists_fn(coordinator)
     ]
+    async_remove_entities(
+        hass, entry, "binary_sensor", (d for d in BINARY_SENSORS if not d.exists_fn(coordinator))
+    )
     entities.append(GrandstreamBatteryLow(coordinator, BATTERY_LOW))
     async_add_entities(entities)
 

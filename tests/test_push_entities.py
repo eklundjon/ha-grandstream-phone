@@ -8,9 +8,16 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler
-from homeassistant.const import CONF_WEBHOOK_ID, STATE_OFF, STATE_ON, STATE_UNKNOWN
+from homeassistant.const import (
+    CONF_WEBHOOK_ID,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
@@ -134,6 +141,17 @@ def test_apply_hang_up_leaves_other_calls() -> None:
     assert data.phone_status == "busy"
 
 
+def test_apply_anonymous_missed_call_during_a_call() -> None:
+    # Call waiting: an anonymous call rings on line 2 while line 1 talks.
+    data = _data("connected", "idle", phone="busy")
+    data.line_status[0]["remotenumber"] = "11"
+    data = apply_push(data, "incoming", {"r": "", "n": ""})
+    assert _states(data) == ["connected", "ringing"]
+    data = apply_push(data, "missed", {"r": "", "n": ""})
+    assert _states(data) == ["connected", "idle"]
+    assert data.phone_status == "busy"
+
+
 def test_apply_dnd_and_ignored_events() -> None:
     data = _data("idle")
     assert apply_push(data, "dnd_on", {}).values[KEY_DND] == "1"
@@ -227,6 +245,64 @@ async def test_outgoing_call_cancelled_while_ringing_ends(
     assert fired == [("incoming", "10", "Kitchen Phone"), ("missed", "10", "Kitchen Phone")]
 
 
+async def test_call_waiting_keeps_each_calls_details(
+    hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # A call comes in during an outgoing one and is missed. Each call's
+    # events keep their own details: the missed call's name, and the outgoing
+    # call's far end on its hang-up (which reports the handset's own number).
+    await _setup(hass, entry)
+    client = await hass_client_no_auth()
+    fired: list[tuple[str, str, str]] = []
+
+    @callback
+    def record(event: Event) -> None:
+        a = event.data["new_state"].attributes
+        fired.append((a["event_type"], a["number"], a["name"]))
+
+    async_track_state_change_event(hass, _entity_id(hass, "event", "call"), record)
+    with patch.object(entry.runtime_data, "async_request_refresh", AsyncMock()):
+        await _push(hass, client, entry, "outgoing", r="21", n="21")
+        await _push(hass, client, entry, "established", r="21", n="21")
+        await _push(hass, client, entry, "incoming", **CALLER)
+        await _push(hass, client, entry, "missed", r="10", n="10")
+        await _push(hass, client, entry, "terminated", r="30", n="Bedroom Phone")
+    assert fired == [
+        ("outgoing", "21", "21"),
+        ("incoming", "10", "Kitchen Phone"),
+        ("missed", "10", "Kitchen Phone"),
+        ("ended", "21", "21"),
+    ]
+
+
+async def test_call_after_a_failed_poll_fires_from_available(
+    hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # A missed poll (common with Wi-Fi power save) leaves the entities
+    # unavailable. The call that wakes the handset must not fire as a change
+    # from unavailable: automations skip those as stale replays.
+    await _setup(hass, entry)
+    client = await hass_client_no_auth()
+    coordinator = entry.runtime_data
+    entity_id = _entity_id(hass, "event", "call")
+    changes: list[tuple[str, str]] = []
+
+    @callback
+    def record(event: Event) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        changes.append((old.state if old else "", new.attributes.get("event_type", new.state)))
+
+    phone.transport_errors = [aiohttp.ClientConnectionError()] * 2
+    await coordinator.async_refresh()
+    assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+    async_track_state_change_event(hass, entity_id, record)
+
+    with patch.object(coordinator, "async_request_refresh", AsyncMock()):
+        await _push(hass, client, entry, "incoming", **CALLER)
+    assert changes[-1] == (STATE_UNKNOWN, "incoming")
+    assert all(new != STATE_UNAVAILABLE for _, new in changes)
+
+
 async def test_repeated_call_event_is_dropped(
     hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry, freezer
 ) -> None:
@@ -310,6 +386,22 @@ async def test_pushed_events_update_entities_without_a_fetch(
         assert _state(hass, "switch", "do_not_disturb").state == STATE_ON
 
 
+async def test_each_push_updates_entities_once(
+    hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    await _setup(hass, entry)
+    client = await hass_client_no_auth()
+    coordinator = entry.runtime_data
+    updates: list[None] = []
+    remove = coordinator.async_add_listener(lambda: updates.append(None))
+    with patch.object(coordinator, "async_request_refresh", AsyncMock()):
+        await _push(hass, client, entry, "incoming", **CALLER)  # changes the data
+        assert len(updates) == 1
+        await _push(hass, client, entry, "busy")  # doesn't, but is still news
+        assert len(updates) == 2
+    remove()
+
+
 # ---- battery low --------------------------------------------------------------- #
 
 
@@ -379,6 +471,24 @@ async def test_on_charger_for_admin(
 async def test_no_on_charger_for_user(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
     await _setup(hass, entry)
     assert _entity_id(hass, "binary_sensor", "on_charger") is None
+
+
+async def test_admin_only_entities_go_when_the_login_is_user(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # Set up as admin, then reauthenticated as user: the battery entities
+    # leave the registry rather than stay behind, unavailable.
+    phone.role = "admin"
+    await _setup(hass, entry)
+    assert _entity_id(hass, "sensor", "battery") is not None
+    assert _entity_id(hass, "binary_sensor", "on_charger") is not None
+
+    phone.role = "user"
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _entity_id(hass, "sensor", "battery") is None
+    assert _entity_id(hass, "binary_sensor", "on_charger") is None
+    assert _entity_id(hass, "binary_sensor", "battery_low") is not None
 
 
 # ---- last pushed event, diagnostics ------------------------------------------------ #

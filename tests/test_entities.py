@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache_with_extra_data,
+)
 
 from custom_components.grandstream_phone.const import (
     DOMAIN,
@@ -152,6 +155,20 @@ async def test_set_brightness(hass: HomeAssistant, phone: FakePhone, entry: Mock
     assert _state(hass, "number", "lcd_brightness") == "10.0"
 
 
+@pytest.mark.parametrize(("value", "written"), [(25, "30"), (94, "90"), (10.4, "10"), (100, "100")])
+async def test_brightness_snaps_to_the_handsets_steps(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, value: float, written: str
+) -> None:
+    # Home Assistant enforces the range but not the step.
+    await _setup(hass, entry)
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": _entity_id(hass, "number", "lcd_brightness"), "value": value},
+        blocking=True,
+    )
+    assert phone.values[KEY_LCD_BRIGHTNESS] == written
+
+
 async def test_set_ring_volume(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
     await _setup(hass, entry)
     await hass.services.async_call(
@@ -270,6 +287,29 @@ async def test_rejected_write_is_reported(hass: HomeAssistant, phone: FakePhone,
     assert _state(hass, "switch", "do_not_disturb") == STATE_OFF
 
 
+async def test_refused_write_is_reported(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
+    # The handset ends the session on every write, even straight after a new
+    # login (as when another login keeps taking it). The error is translated,
+    # not a raw client exception.
+    await _setup(hass, entry)
+    original = phone._answer
+
+    def refuse(method, path, kwargs):
+        if path == "/cgi-bin/config_update":
+            return 401, "<html><body><h1>Unauthorized</h1></body></html>"
+        return original(method, path, kwargs)
+
+    phone._answer = refuse  # type: ignore[method-assign]
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "switch", "turn_on",
+            {"entity_id": _entity_id(hass, "switch", "do_not_disturb")},
+            blocking=True,
+        )
+    assert str(err.value).startswith("The handset refused the change, even after logging in again: ")
+    assert _state(hass, "switch", "do_not_disturb") == STATE_OFF
+
+
 # ---- values the handset doesn't report ------------------------------------- #
 
 
@@ -354,6 +394,22 @@ async def test_power_save_switch_defaults_to_generic(
     assert hass.states.get(entity_id).state == STATE_OFF
     await hass.services.async_call("switch", "turn_on", {"entity_id": entity_id}, blocking=True)
     assert phone.values["82269"] == "0"
+
+
+async def test_power_save_switch_remembers_the_mode_across_restarts(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # U-APSD, turned off by an automation, then Home Assistant restarts.
+    # Turning it back on should still mean U-APSD.
+    entity_id = er.async_get(hass).async_get_or_create(
+        "switch", DOMAIN, f"{UNIQUE_ID}_wifi_power_save", suggested_object_id="wp826_10_wi_fi_power_save"
+    ).entity_id
+    mock_restore_cache_with_extra_data(hass, [(State(entity_id, STATE_OFF), {"last_mode": "4"})])
+    phone.values["82269"] = "3"
+    await _setup(hass, entry)
+    assert hass.states.get(entity_id).state == STATE_OFF
+    await hass.services.async_call("switch", "turn_on", {"entity_id": entity_id}, blocking=True)
+    assert phone.values["82269"] == "4"
 
 
 async def test_power_save_unknown_value(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
