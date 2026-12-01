@@ -67,6 +67,10 @@ REPEAT_WINDOW = timedelta(seconds=1)
 DIALING_STATES = ("dialing", "calling", "ringback")
 TAKEOVER_BACKOFF = timedelta(minutes=5)
 
+# Calls remembered for their later events: one per line on a WP826. Past that,
+# the oldest goes (its last event was probably lost).
+MAX_CALLS = 4
+
 
 def signal_call(entry_id: str) -> str:
     """Dispatcher signal for call events of one entry."""
@@ -229,8 +233,9 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         self.battery_event: BatteryEvent | None = None
         self.accounts: list[SipAccount] = []
         self._polled_keys: tuple[str, ...] = POLLED_KEYS
-        # (number, name, outgoing) of the call in progress, for its later events.
-        self._caller: tuple[str, str, bool] | None = None
+        # (number, name, outgoing) of each call in progress, oldest first, for
+        # their later events. More than one with call waiting.
+        self._calls: list[tuple[str, str, bool]] = []
         # (event, number, name, received) of the last call event, to drop repeats.
         self._last_call_push: tuple[str, str, str, datetime] | None = None
 
@@ -374,13 +379,14 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             self._last_call_push = (*key, now)
 
         calls: list[tuple[str, dict[str, str]]] = []
-        if event == "idle" and self._caller is not None and self._caller[2]:
+        if event == "idle":
             # An outgoing call hung up before it was answered ends with idle
             # alone, no terminated. A terminated would have cleared the call.
             # An incoming call is left alone: its idle comes just before missed.
-            number, name, _ = self._caller
-            self._caller = None
-            calls.append((CALL_EVENT_TYPES["terminated"], {"number": number, "name": name}))
+            for number, name, outgoing in self._calls:
+                if outgoing:
+                    calls.append((CALL_EVENT_TYPES["terminated"], {"number": number, "name": name}))
+            self._calls = [call for call in self._calls if not call[2]]
         if event in CALL_EVENT_TYPES:
             attributes = self._call_attributes(event, params)
             calls.append((CALL_EVENT_TYPES[event], attributes))
@@ -414,15 +420,24 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         """
         number, name = params.get("r", ""), params.get("n", "")
         if event in ("incoming", "outgoing"):
-            self._caller = (number, name, event == "outgoing")
-        elif self._caller is not None:
-            known_number, known_name, outgoing = self._caller
+            self._calls = [*self._calls[-(MAX_CALLS - 1) :], (number, name, event == "outgoing")]
+            return {"number": number, "name": name}
+        # The call this event is about: the latest with its number, or for a
+        # hang-up reporting the handset's own number, the latest outgoing one.
+        call = next((c for c in reversed(self._calls) if c[0] == number), None)
+        if call is None and event == "terminated":
+            call = next((c for c in reversed(self._calls) if c[2]), None)
+        if call is None and event in ("missed", "terminated") and len(self._calls) == 1:
+            # The only call there is; drop it rather than keep it forever.
+            self._calls.clear()
+        if call is not None:
+            known_number, known_name, outgoing = call
             if event == "terminated" and outgoing:
                 number, name = known_number, known_name
-            elif known_number == number and name in ("", number):
+            elif name in ("", number):
                 name = known_name
-        if event in ("missed", "terminated"):
-            self._caller = None
+            if event in ("missed", "terminated"):
+                self._calls.remove(call)
         return {"number": number, "name": name}
 
     async def async_shutdown(self) -> None:

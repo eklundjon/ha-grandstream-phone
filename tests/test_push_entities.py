@@ -245,6 +245,36 @@ async def test_outgoing_call_cancelled_while_ringing_ends(
     assert fired == [("incoming", "10", "Kitchen Phone"), ("missed", "10", "Kitchen Phone")]
 
 
+async def test_call_waiting_keeps_each_calls_details(
+    hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # A call comes in during an outgoing one and is missed. Each call's
+    # events keep their own details: the missed call's name, and the outgoing
+    # call's far end on its hang-up (which reports the handset's own number).
+    await _setup(hass, entry)
+    client = await hass_client_no_auth()
+    fired: list[tuple[str, str, str]] = []
+
+    @callback
+    def record(event: Event) -> None:
+        a = event.data["new_state"].attributes
+        fired.append((a["event_type"], a["number"], a["name"]))
+
+    async_track_state_change_event(hass, _entity_id(hass, "event", "call"), record)
+    with patch.object(entry.runtime_data, "async_request_refresh", AsyncMock()):
+        await _push(hass, client, entry, "outgoing", r="21", n="21")
+        await _push(hass, client, entry, "established", r="21", n="21")
+        await _push(hass, client, entry, "incoming", **CALLER)
+        await _push(hass, client, entry, "missed", r="10", n="10")
+        await _push(hass, client, entry, "terminated", r="30", n="Bedroom Phone")
+    assert fired == [
+        ("outgoing", "21", "21"),
+        ("incoming", "10", "Kitchen Phone"),
+        ("missed", "10", "Kitchen Phone"),
+        ("ended", "21", "21"),
+    ]
+
+
 async def test_call_after_a_failed_poll_fires_from_available(
     hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry
 ) -> None:
