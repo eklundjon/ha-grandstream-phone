@@ -184,7 +184,10 @@ def apply_push(data: GrandstreamData, event: str, params: Mapping[str, str]) -> 
             (ln for ln in lines if ln.get("state") != "idle" and number and ln.get("remotenumber") == number),
             None,
         )
-        line = matching or first(busy=True)
+        # Without a number to match (an anonymous caller), a call that was
+        # never answered is the ringing one, not whichever call comes first.
+        unanswered = first("ringing") if event in ("missed", "rejected") else None
+        line = matching or unanswered or first(busy=True)
         if line is not None:
             line.update(state="idle", remotenumber="", remotename="")
         if all(ln.get("state") == "idle" for ln in lines):

@@ -141,6 +141,17 @@ def test_apply_hang_up_leaves_other_calls() -> None:
     assert data.phone_status == "busy"
 
 
+def test_apply_anonymous_missed_call_during_a_call() -> None:
+    # Call waiting: an anonymous call rings on line 2 while line 1 talks.
+    data = _data("connected", "idle", phone="busy")
+    data.line_status[0]["remotenumber"] = "11"
+    data = apply_push(data, "incoming", {"r": "", "n": ""})
+    assert _states(data) == ["connected", "ringing"]
+    data = apply_push(data, "missed", {"r": "", "n": ""})
+    assert _states(data) == ["connected", "idle"]
+    assert data.phone_status == "busy"
+
+
 def test_apply_dnd_and_ignored_events() -> None:
     data = _data("idle")
     assert apply_push(data, "dnd_on", {}).values[KEY_DND] == "1"
