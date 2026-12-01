@@ -155,6 +155,20 @@ async def test_set_brightness(hass: HomeAssistant, phone: FakePhone, entry: Mock
     assert _state(hass, "number", "lcd_brightness") == "10.0"
 
 
+@pytest.mark.parametrize(("value", "written"), [(25, "30"), (94, "90"), (10.4, "10"), (100, "100")])
+async def test_brightness_snaps_to_the_handsets_steps(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, value: float, written: str
+) -> None:
+    # Home Assistant enforces the range but not the step.
+    await _setup(hass, entry)
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": _entity_id(hass, "number", "lcd_brightness"), "value": value},
+        blocking=True,
+    )
+    assert phone.values[KEY_LCD_BRIGHTNESS] == written
+
+
 async def test_set_ring_volume(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
     await _setup(hass, entry)
     await hass.services.async_call(
