@@ -1,4 +1,4 @@
-"""Number entities: LCD brightness, ring volume and auto-answer delay."""
+"""Number entities: LCD brightness, volumes and auto-answer delay."""
 
 from __future__ import annotations
 
@@ -14,7 +14,13 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import KEY_AUTO_ANSWER_DELAY, KEY_LCD_BRIGHTNESS, KEY_RING_VOLUME
+from .const import (
+    KEY_AUTO_ANSWER_DELAY,
+    KEY_EARPIECE_VOLUME,
+    KEY_LCD_BRIGHTNESS,
+    KEY_RING_VOLUME,
+    KEY_SPEAKER_VOLUME,
+)
 from .coordinator import GrandstreamConfigEntry
 from .entity import GrandstreamValueEntity
 
@@ -64,6 +70,28 @@ NUMBERS = (
         native_step=1,
         native_unit_of_measurement=UnitOfTime.SECONDS,
         mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    # Call volumes, 1-8 like the web interface's sliders. Writable by `user`
+    # (WP826 fw 1.0.3.40).
+    GrandstreamNumberDescription(
+        key="speaker_volume",
+        translation_key="speaker_volume",
+        value_key=KEY_SPEAKER_VOLUME,
+        native_min_value=1,
+        native_max_value=8,
+        native_step=1,
+        mode=NumberMode.SLIDER,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    GrandstreamNumberDescription(
+        key="earpiece_volume",
+        translation_key="earpiece_volume",
+        value_key=KEY_EARPIECE_VOLUME,
+        native_min_value=1,
+        native_max_value=8,
+        native_step=1,
+        mode=NumberMode.SLIDER,
         entity_category=EntityCategory.CONFIG,
     ),
 )

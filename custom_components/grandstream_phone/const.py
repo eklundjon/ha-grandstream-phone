@@ -30,6 +30,15 @@ KEY_DND = ":dnd"  # 0/1, runtime state
 KEY_WIFI_POWER_SAVE = "82269"  # 0 generic PSM, 4 U-APSD, 3 disabled
 # Phone-wide, all accounts. 1.0.3.40 takes 0-10 and ignores 11 and up.
 KEY_AUTO_ANSWER_DELAY = "8486"  # seconds
+# Sound. Verified writable by `user` on WP826 fw 1.0.3.40.
+KEY_SPEAKER_VOLUME = "sp_vol"  # 1-8
+KEY_EARPIECE_VOLUME = "hn_vol"  # 1-8; the handset calls it handset volume
+KEY_RING_MODE = "82311"  # 0 off, 1 on, 2 on without fade-in
+KEY_NOTIFICATION_SOUND = "82312"  # 0/1
+KEY_VIBRATE_CALLS = "82314"  # 0/1
+KEY_VIBRATE_NOTIFICATIONS = "82315"  # 0/1
+KEY_SILENT_CHARGING = "22651"  # 0/1: silent while on the charger
+KEY_HEADSET_RING = "1439"  # with a headset: 0 ring it only, 1 it and the speaker, 2 speaker only
 
 
 # Per SIP account (1-3 on WP826). The handset answers these for any account
@@ -67,6 +76,14 @@ POLLED_KEYS = (
     KEY_ACCOUNT_REGISTERED,
     KEY_WIFI_POWER_SAVE,
     KEY_AUTO_ANSWER_DELAY,
+    KEY_SPEAKER_VOLUME,
+    KEY_EARPIECE_VOLUME,
+    KEY_RING_MODE,
+    KEY_NOTIFICATION_SOUND,
+    KEY_VIBRATE_CALLS,
+    KEY_VIBRATE_NOTIFICATIONS,
+    KEY_SILENT_CHARGING,
+    KEY_HEADSET_RING,
 )
 
 # Where to report a model that isn't in VERIFIED_MODELS.

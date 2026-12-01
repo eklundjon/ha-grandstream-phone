@@ -278,6 +278,57 @@ async def test_auto_answer_delay(hass: HomeAssistant, phone: FakePhone, entry: M
     assert phone.values["8486"] == "3"
 
 
+# ---- sound ------------------------------------------------------------------ #
+
+
+async def test_sound_entities(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
+    await _setup(hass, entry)
+    assert _state(hass, "number", "speaker_volume") == "8.0"
+    assert _state(hass, "number", "earpiece_volume") == "6.0"
+    assert _state(hass, "select", "ringer") == "on"
+    assert _state(hass, "switch", "notification_sound") == STATE_ON
+    assert _state(hass, "switch", "silent_while_charging") == STATE_OFF
+    # Rarely changed: there, but disabled until wanted.
+    registry = er.async_get(hass)
+    for platform, key in (
+        ("switch", "vibrate_on_calls"),
+        ("switch", "vibrate_on_notifications"),
+        ("select", "headset_ringing"),
+    ):
+        entity_id = _entity_id(hass, platform, key)
+        assert entity_id is not None, key
+        assert registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+@pytest.mark.parametrize(
+    ("platform", "key", "service", "data", "pvalue", "written"),
+    [
+        ("number", "speaker_volume", "set_value", {"value": 3}, "sp_vol", "3"),
+        ("number", "earpiece_volume", "set_value", {"value": 8}, "hn_vol", "8"),
+        ("select", "ringer", "select_option", {"option": "off"}, "82311", "0"),
+        ("select", "ringer", "select_option", {"option": "on_no_fade_in"}, "82311", "2"),
+        ("switch", "notification_sound", "turn_off", {}, "82312", "0"),
+        ("switch", "silent_while_charging", "turn_on", {}, "22651", "1"),
+    ],
+)
+async def test_sound_writes(
+    hass: HomeAssistant,
+    phone: FakePhone,
+    entry: MockConfigEntry,
+    platform: str,
+    key: str,
+    service: str,
+    data: dict,
+    pvalue: str,
+    written: str,
+) -> None:
+    await _setup(hass, entry)
+    await hass.services.async_call(
+        platform, service, {"entity_id": _entity_id(hass, platform, key), **data}, blocking=True
+    )
+    assert phone.values[pvalue] == written
+
+
 async def test_select_keypad_backlight(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
     await _setup(hass, entry)
     await hass.services.async_call(

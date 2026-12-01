@@ -1,4 +1,4 @@
-"""Select entities: backlight timeout, keypad backlight and missed-call backlight."""
+"""Select entities: backlights, ringer and headset ringing."""
 
 from __future__ import annotations
 
@@ -11,8 +11,10 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     KEY_BACKLIGHT_TIMEOUT,
+    KEY_HEADSET_RING,
     KEY_KEYPAD_BACKLIGHT,
     KEY_MISSED_CALL_BACKLIGHT,
+    KEY_RING_MODE,
 )
 from .coordinator import GrandstreamConfigEntry
 from .entity import GrandstreamValueEntity
@@ -64,6 +66,24 @@ SELECTS = (
         value_key=KEY_MISSED_CALL_BACKLIGHT,
         values={"always_on": "0", "timeout": "1", "dim": "2"},
         entity_category=EntityCategory.CONFIG,
+    ),
+    # The web interface's incoming-call ring mode.
+    GrandstreamSelectDescription(
+        key="ringer",
+        translation_key="ringer",
+        value_key=KEY_RING_MODE,
+        values={"off": "0", "on": "1", "on_no_fade_in": "2"},
+        entity_category=EntityCategory.CONFIG,
+    ),
+    # Where calls ring while a headset is connected (the web interface's
+    # "Ring speaker": No / Yes, both / Yes, speaker only).
+    GrandstreamSelectDescription(
+        key="headset_ringing",
+        translation_key="headset_ringing",
+        value_key=KEY_HEADSET_RING,
+        values={"headset": "0", "headset_and_speaker": "1", "speaker": "2"},
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
     ),
 )
 

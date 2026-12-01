@@ -4,7 +4,7 @@
 [![HA Version](https://img.shields.io/badge/Home%20Assistant-2025.4+-blue.svg?logo=homeassistant)](https://www.home-assistant.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A Home Assistant integration for Grandstream Wi-Fi handsets (the WP8x6 line). It talks to each handset's own web API on your network, so there's no cloud and no PBX involvement. You get the handset's backlight, ring volume and do-not-disturb as controls, and its call state, voicemail count and Wi-Fi signal as sensors.
+A Home Assistant integration for Grandstream Wi-Fi handsets (the WP8x6 line). It talks to each handset's own web API on your network, so there's no cloud and no PBX involvement. You get the handset's backlight, sound and do-not-disturb settings as controls, and its call state, voicemail count and Wi-Fi signal as sensors.
 
 The original use case was dimming handsets at night, but anything an automation can do with a switch or a sensor works.
 
@@ -42,6 +42,12 @@ One device per handset, with these entities:
 |---|---|---|
 | LCD brightness | number | 10–100 %, steps of 10 |
 | Ring volume | number | 0–10 |
+| Ringer | select | Off / On / On, without fade-in |
+| Speaker volume, Earpiece volume | number | 1–8 |
+| Notification sound | switch | |
+| Silent while charging | switch | |
+| Vibrate on calls, Vibrate on notifications | switch | Disabled by default |
+| Ringing with a headset | select | Headset only / Headset and speaker / Speaker only. Disabled by default |
 | Backlight timeout | select | Never, 15 s … 30 min |
 | Keypad backlight | select | Off / On / Auto (ambient light sensor) |
 | Missed call backlight while charging | select | Always on / Off after backlight timeout / Dim, always on |
