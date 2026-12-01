@@ -117,6 +117,11 @@ class FakePhone:
             "AccountRegistered2": "0",
             "AccountRegistered3": "0",
             "351": "0",  # missed-call backlight: always on, as on the fixture handset
+            # Auto-answer off on accounts 1-3, no delay, as shipped.
+            "90": "0",
+            "425": "0",
+            "525": "0",
+            "8486": "0",
             # The event URL settings ("Action URLs"), empty as shipped.
             **dict.fromkeys(EVENT_SLOT_KEYS, ""),
         }

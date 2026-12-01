@@ -28,6 +28,8 @@ KEY_MISSED_CALL_BACKLIGHT = "351"  # 0 always on, 1 timeout, 2 dim; while chargi
 KEY_RING_VOLUME = "8352"  # 0-10
 KEY_DND = ":dnd"  # 0/1, runtime state
 KEY_WIFI_POWER_SAVE = "82269"  # 0 generic PSM, 4 U-APSD, 3 disabled
+# Phone-wide, all accounts. 1.0.3.40 takes 0-10 and ignores 11 and up.
+KEY_AUTO_ANSWER_DELAY = "8486"  # seconds
 
 
 # Per SIP account (1-3 on WP826). The handset answers these for any account
@@ -39,6 +41,16 @@ def key_unread_voicemail(account: int) -> str:
 
 def key_account_registered(account: int) -> str:
     return f"AccountRegistered{account}"  # 0/1
+
+
+# Account settings are P-numbers with no pattern across accounts; these come
+# from the web UI's account map (/pmap/acct.pmap.js). Writable by `user`.
+_AUTO_ANSWER_KEYS = {1: "90", 2: "425", 3: "525"}
+
+
+def key_auto_answer(account: int) -> str | None:
+    """0/1. None for an account number the map doesn't cover."""
+    return _AUTO_ANSWER_KEYS.get(account)
 
 
 KEY_UNREAD_VOICEMAIL = key_unread_voicemail(1)
@@ -54,6 +66,7 @@ POLLED_KEYS = (
     KEY_UNREAD_VOICEMAIL,
     KEY_ACCOUNT_REGISTERED,
     KEY_WIFI_POWER_SAVE,
+    KEY_AUTO_ANSWER_DELAY,
 )
 
 # Where to report a model that isn't in VERIFIED_MODELS.

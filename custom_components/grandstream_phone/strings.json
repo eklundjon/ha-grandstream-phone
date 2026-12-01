@@ -120,6 +120,9 @@
       },
       "ring_volume": {
         "name": "Ring volume"
+      },
+      "auto_answer_delay": {
+        "name": "Auto-answer delay"
       }
     },
     "select": {
@@ -184,6 +187,9 @@
       },
       "wifi_power_save": {
         "name": "Wi-Fi power save"
+      },
+      "auto_answer_account": {
+        "name": "Account {account} auto-answer"
       }
     }
   },

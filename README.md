@@ -47,6 +47,8 @@ One device per handset, with these entities:
 | Missed call backlight while charging | select | Always on / Off after backlight timeout / Dim, always on |
 | Do not disturb | switch | |
 | Wi-Fi power save | switch | Disabled by default; see below |
+| Account 1 / 2 / 3 auto-answer | switch | Answers the account's calls without a key press. Disabled by default for accounts that aren't set up |
+| Auto-answer delay | number | 0–10 s, for every account with auto-answer on |
 | Call state | sensor | Idle / Ringing / Dialing / Connected / On hold |
 | Call | event | Incoming / Answered / Outgoing / Missed / Ended, with the other party's number and name. Needs [pushed events](#pushed-events) |
 | Ringing | binary sensor | |
@@ -206,7 +208,7 @@ Most of the diagnostic entities are there for this:
 
 ### A second account for an intercom
 
-Handsets have more than one SIP account (three on the WP826). If one is set up as a dedicated intercom or door-station line, its SIP registered and unread voicemail sensors turn up next to account 1's. They're disabled by default for accounts that aren't set up; enable them on the device page.
+Handsets have more than one SIP account (three on the WP826). If one is set up as a dedicated intercom or door-station line, its SIP registered and unread voicemail sensors turn up next to account 1's, along with its auto-answer switch. Turn auto-answer on for the intercom account only, and calls to it are picked up right away while calls to account 1 still ring. The handset also keeps a list of numbers per account for auto-answer, under the account's call settings in its web interface; the integration leaves that alone. Entities for accounts that aren't set up are disabled by default; enable them on the device page.
 
 ## Troubleshooting
 
