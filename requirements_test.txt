@@ -3,7 +3,7 @@
 # pytest, pytest-asyncio and the aiohttp mock all come transitively via
 # pytest-homeassistant-custom-component (PHACC), which also pins the exact
 # Home Assistant version it was built against. CI pins a specific PHACC (and
-# thus HA) per matrix job: the 2025.4 floor in .github/workflows/test.yml, and
+# thus HA) per job: the 2025.4 floor in eklundjon/ha-workflows (min-phacc), and
 # the latest in requirements_ha_latest.txt. This file leaves it unpinned, which
 # locally pulls the latest for a quick dev loop. Recent PHACC releases need
 # Python 3.14:
