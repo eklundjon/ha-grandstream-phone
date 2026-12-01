@@ -336,6 +336,13 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                 translation_key="cannot_connect",
                 translation_placeholders={"error": str(err)},
             ) from err
+        except GrandstreamError as err:
+            # PermissionDenied, or another takeover right after logging back in.
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="write_refused",
+                translation_placeholders={"error": str(err)},
+            ) from err
         if self.data is not None:
             merged = {**self.data.values, **{str(k): str(v) for k, v in values.items()}}
             self.async_set_updated_data(replace(self.data, values=merged))

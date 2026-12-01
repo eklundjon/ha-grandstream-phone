@@ -270,6 +270,29 @@ async def test_rejected_write_is_reported(hass: HomeAssistant, phone: FakePhone,
     assert _state(hass, "switch", "do_not_disturb") == STATE_OFF
 
 
+async def test_refused_write_is_reported(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
+    # The handset ends the session on every write, even straight after a new
+    # login (as when another login keeps taking it). The error is translated,
+    # not a raw client exception.
+    await _setup(hass, entry)
+    original = phone._answer
+
+    def refuse(method, path, kwargs):
+        if path == "/cgi-bin/config_update":
+            return 401, "<html><body><h1>Unauthorized</h1></body></html>"
+        return original(method, path, kwargs)
+
+    phone._answer = refuse  # type: ignore[method-assign]
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "switch", "turn_on",
+            {"entity_id": _entity_id(hass, "switch", "do_not_disturb")},
+            blocking=True,
+        )
+    assert str(err.value).startswith("The handset refused the change, even after logging in again: ")
+    assert _state(hass, "switch", "do_not_disturb") == STATE_OFF
+
+
 # ---- values the handset doesn't report ------------------------------------- #
 
 

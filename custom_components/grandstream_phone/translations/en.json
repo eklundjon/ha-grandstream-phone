@@ -196,6 +196,9 @@
     },
     "cannot_connect": {
       "message": "Could not reach the handset: {error}"
+    },
+    "write_refused": {
+      "message": "The handset refused the change, even after logging in again: {error}"
     }
   },
   "issues": {
