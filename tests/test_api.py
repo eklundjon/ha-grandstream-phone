@@ -8,6 +8,7 @@ differ; add their fixtures in a subfolder rather than changing these.
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 import aiohttp
 import pytest
@@ -337,6 +338,49 @@ async def test_logout_failure_is_swallowed() -> None:
     phone.transport_errors = [aiohttp.ClientError("gone")]
     await client.async_logout()
     assert client._sid is None
+
+
+async def test_concurrent_expired_requests_log_in_once() -> None:
+    # Two requests go out on a session that has just died. One gets its 401
+    # and logs in again; the other's 401 arrives only after that. It should
+    # use the new session, not log in once more (which would end it).
+    phone = FakePhone()
+    client = _client(phone)
+    await client.async_get_values(["334"])
+    phone.expire_session()
+
+    release = asyncio.Event()
+    original = phone.request
+    held: list[str] = []
+
+    class _Held:
+        def __init__(self, resp: Any) -> None:
+            self._resp = resp
+
+        async def __aenter__(self) -> Any:
+            await release.wait()
+            return await self._resp.__aenter__()
+
+        async def __aexit__(self, *exc: Any) -> bool:
+            return False
+
+    def request(method: str, url: str, **kwargs: Any) -> Any:
+        resp = original(method, url, **kwargs)
+        if not held and kwargs.get("params", {}).get("pvalues", "").startswith("335,"):
+            held.append(url)
+            return _Held(resp)
+        return resp
+
+    phone.request = request  # type: ignore[method-assign]
+    slow = asyncio.create_task(client.async_get_values(["335"]))
+    await asyncio.sleep(0)
+    assert held  # sent on the dead session, answer held back
+
+    assert await client.async_get_values(["334"]) == {"334": "60"}
+    assert phone.logins == 2
+    release.set()
+    await slow
+    assert phone.logins == 2
 
 
 # ---- session taken over by another login ----------------------------------- #

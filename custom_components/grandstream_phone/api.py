@@ -356,9 +356,11 @@ class GrandstreamClient:
 
         ``expired`` spots a dead session in an answer that otherwise looks fine.
         """
+        sid: str | None = None
         for attempt in range(2):
             if self._sid is None or attempt == 1:
-                await self._relogin()
+                # On the retry, `sid` is the session the handset just refused.
+                await self._relogin(stale=sid)
             sid = self._sid
             assert sid is not None
             if form_sid:
@@ -390,11 +392,15 @@ class GrandstreamClient:
             and self._clock() - self._last_ok < self._takeover_window
         )
 
-    async def _relogin(self) -> None:
-        sid_before = self._sid
+    async def _relogin(self, stale: str | None) -> None:
+        """Log in again, unless another task already replaced the stale session.
+
+        Compared with the session the failed request used, not the current one:
+        by the time a slow request's 401 arrives, another task may have logged
+        in already, and logging in again would end that new session.
+        """
         async with self._login_lock:
-            # Another task may have logged in while this one waited.
-            if self._sid is not None and self._sid != sid_before:
+            if self._sid is not None and self._sid != stale:
                 return
             await self._login()
 
