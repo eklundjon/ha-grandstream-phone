@@ -57,6 +57,7 @@ triggers:
       - unknown
 
 variables:
+  call_events: !input call_events
   media_players: !input media_players
   pause_on: !input pause_on
   resume: !input resume
@@ -67,6 +68,21 @@ variables:
   snapshot: "{{ this.entity_id | replace('automation.', '') }}_media"
   snapshot_entity: "scene.{{ snapshot }}"
   playing: "{{ media_players | select('is_state', 'playing') | list }}"
+  # Whether a handset still has a call, so one ending doesn't resume the music:
+  # a second call that went unanswered during the first (call waiting), or a
+  # ring group's other handset. Each handset's Call state sensor is found by
+  # its options, which survive renaming and translation.
+  call_active: >-
+    {% set ns = namespace(active=false) %}
+    {% for device in call_events | map('device_id') | reject('none') | unique %}
+      {% for sensor in device_entities(device) | select('match', 'sensor\\.') %}
+        {% if 'on_hold' in (state_attr(sensor, 'options') or [])
+              and states(sensor) not in ['idle', 'unknown', 'unavailable'] %}
+          {% set ns.active = true %}
+        {% endif %}
+      {% endfor %}
+    {% endfor %}
+    {{ ns.active }}
 
 actions:
   - choose:
@@ -83,7 +99,7 @@ actions:
               entity_id: "{{ playing }}"
             continue_on_error: true
       - conditions: >-
-          {{ resume and event_type in ['ended', 'missed']
+          {{ resume and event_type in ['ended', 'missed'] and not call_active
              and snapshot_entity in states.scene | map(attribute='entity_id') | list }}
         sequence:
           - action: scene.turn_on
