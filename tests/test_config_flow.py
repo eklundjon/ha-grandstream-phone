@@ -198,6 +198,22 @@ async def test_reauth_wrong_password_shows_error(
     assert result["errors"] == {"base": "invalid_auth_attempts"}
 
 
+async def test_reauth_keeps_the_username_tried(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # Switching to another login and mistyping its password shouldn't put
+    # the old username back in the form.
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_USERNAME: "admin"})
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_USERNAME: USERNAME, CONF_PASSWORD: "nope"}
+    )
+    assert result["errors"] == {"base": "invalid_auth_attempts"}
+    username = next(k for k in result["data_schema"].schema if k == CONF_USERNAME)
+    assert username.default() == USERNAME
+
+
 async def test_reauth_against_another_handset_aborts(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
 ) -> None:

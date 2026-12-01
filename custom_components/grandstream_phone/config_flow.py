@@ -192,7 +192,10 @@ class GrandstreamConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=_credentials_schema(entry.data[CONF_USERNAME]),
+            # After a failed attempt, keep the username just tried.
+            data_schema=_credentials_schema(
+                user_input[CONF_USERNAME] if user_input else entry.data[CONF_USERNAME]
+            ),
             errors=errors,
             description_placeholders=placeholders,
         )
