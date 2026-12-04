@@ -1,10 +1,16 @@
 {
   "domain": "grandstream_phone",
   "name": "Grandstream Phone",
+  "categories": [
+    "messaging_notifications.email_sms_calls"
+  ],
   "codeowners": [
     "@eklundjon"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "dependencies": [
     "webhook"
   ],
