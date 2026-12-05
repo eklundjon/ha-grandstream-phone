@@ -30,11 +30,14 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.grandstream_phone.binary_sensor import BINARY_SENSORS
 from custom_components.grandstream_phone.const import DOMAIN, KEY_DND
-from custom_components.grandstream_phone.coordinator import GrandstreamData, apply_push
+from custom_components.grandstream_phone.coordinator import (
+    GrandstreamData,
+    apply_push,
+    line_state,
+)
 from custom_components.grandstream_phone.diagnostics import (
     async_get_config_entry_diagnostics,
 )
-from custom_components.grandstream_phone.sensor import line_state
 
 from .conftest import UNIQUE_ID
 from .fake_phone import FakePhone, load_fixture

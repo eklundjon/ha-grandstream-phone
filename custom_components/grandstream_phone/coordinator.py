@@ -142,6 +142,33 @@ class BatteryEvent:
     received: datetime
 
 
+# Line states, most significant first, and the option each is reported as.
+# Seen on a WP826: ringing, connected, onhold, and ringback while an outgoing
+# call rings at the far end. dialing, calling and conference are from the web
+# UI's own state table. Its others (ending, failed, transfer, ...) stay unknown.
+LINE_STATES = {
+    "ringing": "ringing",
+    "connected": "connected",
+    "conference": "connected",
+    "dialing": "dialing",
+    "calling": "dialing",
+    "ringback": "dialing",
+    "onhold": "on_hold",
+}
+
+
+def line_state(data: GrandstreamData) -> str | None:
+    """The handset's overall call state, from its per-line states."""
+    states = {str(line.get("state")) for line in data.line_status if isinstance(line, dict)}
+    for raw, option in LINE_STATES.items():
+        if raw in states:
+            return option
+    if states == {"idle"}:
+        return "idle"
+    # No lines listed, or only states this integration doesn't know.
+    return None
+
+
 def apply_push(data: GrandstreamData, event: str, params: Mapping[str, str]) -> GrandstreamData:
     """The handset's state right after an event, as best it can be inferred.
 
@@ -373,9 +400,9 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         self.push.last_event = PushEvent(event, now, dict(params))
 
         if event in BATTERY_SLOTS.values():
-            level = _int(params.get("b"))
+            level = to_int(params.get("b"))
             if level is None:
-                level = _int(str(params.get("l", "")).removesuffix("%"))
+                level = to_int(str(params.get("l", "")).removesuffix("%"))
             self.battery_event = BatteryEvent(event == "battery_low", level, now)
             self.async_update_listeners()
             return
@@ -417,7 +444,7 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             )
         if event in EVENT_SLOTS.values():
             # Confirm with what the handset reports, rather than wait for the poll.
-            self.hass.async_create_task(self.async_request_refresh())
+            self.config_entry.async_create_task(self.hass, self.async_request_refresh())
 
     def _call_attributes(self, event: str, params: Mapping[str, str]) -> dict[str, str]:
         """The other party's details for a call event.
@@ -455,7 +482,7 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         await self.client.async_logout()
 
 
-def _int(value: Any) -> int | None:
+def to_int(value: Any) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):

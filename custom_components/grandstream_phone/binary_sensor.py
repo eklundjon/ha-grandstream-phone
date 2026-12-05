@@ -21,9 +21,13 @@ from homeassistant.helpers.restore_state import (
 )
 
 from .const import KEY_ACCOUNT_REGISTERED, key_account_registered
-from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator, GrandstreamData
+from .coordinator import (
+    GrandstreamConfigEntry,
+    GrandstreamCoordinator,
+    GrandstreamData,
+    line_state,
+)
 from .entity import GrandstreamEntity, async_remove_entities
-from .sensor import line_state
 
 PARALLEL_UPDATES = 0
 
