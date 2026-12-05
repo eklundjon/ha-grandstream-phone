@@ -345,6 +345,7 @@ async def test_repeated_call_event_is_dropped(
         (("ringing", "connected"), "ringing"),
         (("idle", "idle"), "idle"),
         (("failed",), None),
+        ((), None),  # no lines listed: not known to be idle
     ],
 )
 def test_line_state_from_raw_states(states: tuple[str, ...], expected: str | None) -> None:

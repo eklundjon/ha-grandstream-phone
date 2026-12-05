@@ -44,9 +44,10 @@ def line_state(data: GrandstreamData) -> str | None:
     for raw, option in LINE_STATES.items():
         if raw in states:
             return option
-    if states <= {"idle"}:
+    if states == {"idle"}:
         return "idle"
-    return None  # only states this integration doesn't know
+    # No lines listed, or only states this integration doesn't know.
+    return None
 
 
 def _int(value: Any) -> int | None:
