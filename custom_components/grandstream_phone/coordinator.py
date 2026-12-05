@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -231,6 +232,9 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         # While set, polls leave the handset alone (someone else has the session).
         self.backoff_until: datetime | None = None
         self.push = PushStatus()
+        # Held while claiming or releasing the handset's event URLs, so a quick
+        # disable and re-enable of the device can't interleave the two.
+        self.slots_lock = asyncio.Lock()
         self.battery_event: BatteryEvent | None = None
         self.accounts: list[SipAccount] = []
         self._polled_keys: tuple[str, ...] = POLLED_KEYS

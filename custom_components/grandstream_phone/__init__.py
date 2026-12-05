@@ -10,12 +10,11 @@ from homeassistant.helpers import device_registry as dr
 from .const import CONF_MODEL, DOMAIN, MANUFACTURER
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator
 from .event_urls import (
-    async_claim_slots,
     async_register_webhook,
     async_release_removed,
     async_release_slots,
+    async_sync_slots,
     async_track_device_disable,
-    device_disabled,
     ensure_webhook_id,
 )
 
@@ -62,11 +61,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GrandstreamConfigEntry) 
     # device disabled, make sure it doesn't point here).
     async_register_webhook(hass, entry)
     async_track_device_disable(hass, entry)
-    if device_disabled(hass, entry):
-        coordinator.push.state = "disabled"
-        await async_release_slots(hass, entry, coordinator.client)
-    else:
-        await async_claim_slots(hass, entry)
+    await async_sync_slots(hass, entry)
     return True
 
 
