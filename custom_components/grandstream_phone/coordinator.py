@@ -258,6 +258,10 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         )
         # While set, polls leave the handset alone (someone else has the session).
         self.backoff_until: datetime | None = None
+        # Set when a push arrives while polls are failing: the handset is up, so
+        # entities show what it pushed. last_update_success stays False, so
+        # the outage is logged once, and its end once. The next poll clears it.
+        self.pushed_during_outage = False
         self.push = PushStatus()
         # Held while claiming or releasing the handset's event URLs, so a quick
         # disable and re-enable of the device can't interleave the two.
@@ -318,6 +322,18 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         )
 
     async def _async_update_data(self) -> GrandstreamData:
+        pushed, self.pushed_during_outage = self.pushed_during_outage, False
+        try:
+            return await self._async_poll()
+        except Exception:
+            # Still failing. Entities that came back on a push go unavailable
+            # again, unless another push arrived meanwhile. The coordinator
+            # tells them only when success changes, and here it hasn't.
+            if pushed and not self.pushed_during_outage:
+                self.async_update_listeners()
+            raise
+
+    async def _async_poll(self) -> GrandstreamData:
         if self.backoff_until is not None:
             if dt_util.utcnow() < self.backoff_until and self.data is not None:
                 return self.data
@@ -443,7 +459,14 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             params = {**params, "r": attributes["number"]}
         updated = apply_push(self.data, event, params) if self.data is not None else None
         if updated is not None and updated is not self.data:
-            self.async_set_updated_data(updated)
+            if self.last_update_success:
+                self.async_set_updated_data(updated)
+            else:
+                # Not async_set_updated_data: that would end the outage, and
+                # the next failed poll would log it all over again.
+                self.data = updated
+                self.pushed_during_outage = True
+                self.async_update_listeners()
         else:
             # Still news: the last pushed event sensor shows every push.
             self.async_update_listeners()
