@@ -35,8 +35,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GrandstreamConfigEntry) 
     coordinator = GrandstreamCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
-    # Logs out on unload. Newer Home Assistant also does this for coordinators
-    # tied to an entry; a second call is a no-op.
+    # Logs out on unload. The coordinator registers this for its entry already
+    # (from before setup, so a failed setup logs out too); a second call is a
+    # no-op.
     entry.async_on_unload(coordinator.async_shutdown)
     # Options (the polling interval) are read at setup, so apply them by reloading.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))

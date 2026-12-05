@@ -122,6 +122,25 @@ async def test_unreachable_at_setup_retries(
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
+async def test_setup_failing_after_login_logs_out(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # Login works, then the handset stops answering.
+    original = phone.request
+
+    def request(method, url, **kwargs):
+        if url.endswith("/cgi-bin/api-get_accounts"):
+            raise aiohttp.ClientError("gone")
+        return original(method, url, **kwargs)
+
+    phone.request = request  # type: ignore[method-assign]
+    await _setup(hass, entry)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert phone.calls_to("/cgi-bin/dologin")
+    assert phone.calls_to("/cgi-bin/dologout")
+    assert phone.sid is None
+
+
 async def test_unload_logs_out(hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry) -> None:
     await _setup(hass, entry)
     assert await hass.config_entries.async_unload(entry.entry_id)
