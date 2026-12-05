@@ -10,7 +10,7 @@ The original use case was dimming handsets at night, but anything an automation 
 
 This is an unofficial integration, not affiliated with or endorsed by Grandstream.
 
-**Before you start:**
+## Before you start
 
 - **Turn on the handset's web interface** if it's off: on the handset, Settings → Advanced → Security.
 - **Give Home Assistant the handset's `user` account, not `admin`.** In the handset's web interface (System Settings → Security), turn on user web access and set a user password.
@@ -76,14 +76,13 @@ Some behavior worth knowing:
 - **Status is polled every 30 seconds, and the handset pushes changes in between.** A call or a DND change on the handset makes Home Assistant fetch the new state right away (see [Pushed events](#pushed-events)). Without pushed events, a short ring can come and go between polls.
 - **Every write is checked.** The handset answers "success" even when it ignores a change (e.g. a setting the account isn't allowed to touch), so the integration reads each change back and reports an error if it didn't stick.
 - **A missed call can keep a charging handset lit.** While a missed call is on screen and the handset is charging, the missed call backlight setting takes over from the backlight timeout. Set to "Always on", a handset in its cradle stays lit until someone clears the missed call, overnight included. "Off after backlight timeout" lets it go dark as usual.
-- **No call control**, on purpose: no dialing, answering or hanging up.
 - **Wi-Fi power save trades reachability for battery.** With it on and the screen dark, the handset can take seconds to answer, or miss a poll; with it off, it answers right away and the battery runs down faster. The switch is disabled by default. Enable it if you want automations to decide, e.g. off while the handset is on its charger. Turning it back on restores the power save mode the handset had.
 
 ## Pushed events
 
 The handset can request a URL whenever something happens: a call comes in, is answered or ends, DND changes, the battery runs low. Grandstream calls these Action URLs (in the handset's web interface under Maintenance → Outbound Notification). The integration points them at a Home Assistant webhook, so changes show up immediately instead of at the next poll.
 
-- **The handset has to reach Home Assistant** over plain HTTP on your network, at Home Assistant's local URL (Settings → System → Network, or the address Home Assistant detects if that's unset). If there's nothing usable, a Repairs notice says so and the handset is polled only.
+- **The handset has to reach Home Assistant** on your network, at Home Assistant's local URL (Settings → System → Network, or the address Home Assistant detects if that's unset). HTTP and HTTPS both work: the handset doesn't check Home Assistant's certificate, so a self-signed one is fine (tested on 1.0.3.40). If there's nothing usable, a Repairs notice says so and the handset is polled only.
 - **It only takes empty URLs, or ones it set itself.** A URL that points somewhere else (another Home Assistant instance with the same handset, or something you set up by hand) is left alone, with a Repairs notice naming the events. The notice offers to take them over.
 - **It removes its URLs when you disable the device or the integration entry, or delete the entry**, so another instance can claim the handset. A restart or reload leaves them in place.
 - **What arrives:**
@@ -217,6 +216,14 @@ Most of the diagnostic entities are there for this:
 
 Handsets have more than one SIP account (three on the WP826). If one is set up as a dedicated intercom or door-station line, its SIP registered and unread voicemail sensors turn up next to account 1's, along with its auto-answer switch. Turn auto-answer on for the intercom account only, and calls to it are picked up right away while calls to account 1 still ring. The handset also keeps a list of numbers per account for auto-answer, under the account's call settings in its web interface; the integration leaves that alone. Entities for accounts that aren't set up are disabled by default; enable them on the device page.
 
+## Known limitations
+
+- **One web session per account on most firmware.** Home Assistant and anyone logged in to the handset's web interface with the same account take turns, so give Home Assistant the `user` account (see [Before you start](#before-you-start)).
+- **No call control**, on purpose: no dialing, answering or hanging up.
+- **The battery level needs `admin`.** With `user` there's only battery low, which changes when the handset crosses its thresholds, so it can stay unknown for days after setup.
+- **Without pushed events, short changes go unseen.** A call that rings and stops between two polls never shows up, and the Call event entity stays silent.
+- **Neither side checks the other's certificate.** The integration doesn't verify the handset's (each is signed by Grandstream's private CA), and the handset doesn't verify Home Assistant's. HTTPS keeps the traffic private on your network, but doesn't prove who's at the other end; the webhook ID in each event URL is what keeps others from posting events (see [Pushed events](#pushed-events)).
+
 ## Troubleshooting
 
 - **Entities unavailable now and then.** With the screen dark, the handset's Wi-Fi power saving can make it slow to answer. The integration retries once before giving up for that poll, so an occasional gap is expected; constant gaps aren't.
@@ -233,6 +240,17 @@ logger:
   logs:
     custom_components.grandstream_phone: debug
 ```
+
+## Removal
+
+Delete the handset's entry under Settings → Devices & services → **Grandstream Phone** (⋮ → **Delete**). Once every handset is gone, uninstall the integration: in Settings → **Marketplace**, find **Grandstream Phone** on the Installed tab and use ⋮ → **Uninstall** (in HACS, ⋮ → **Remove**). For a manual install, delete `custom_components/grandstream_phone`. Then restart Home Assistant.
+
+Deleting an entry:
+
+- **Clears its event URLs from the handset**, if the handset answers at the time. If it doesn't, they stay and fail harmlessly. Clear them in the handset's web interface (Maintenance → Outbound Notification) if you want them gone, or let another Home Assistant instance take them over.
+- **Removes the device and its entities.** Automations that used them, including ones made from the blueprints, stay behind and need editing or deleting. Imported blueprints stay under Settings → Automations & scenes → Blueprints.
+
+The handset keeps every setting as Home Assistant last left it: brightness, DND, volumes, auto-answer and so on. It also keeps the `user` account's web access; turn that off in the handset's web interface (System Settings → Security) if nothing else uses it.
 
 ## Contributing
 
