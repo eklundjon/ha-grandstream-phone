@@ -51,6 +51,11 @@ from .coordinator import async_get_session
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
+# Login errors that new credentials could fix. A locked account isn't one:
+# every login fails until the lockout ends.
+_CREDENTIAL_ERRORS = {"invalid_auth", "invalid_auth_attempts", "user_access_disabled"}
+
+
 def _clean_host(value: str) -> str:
     """The host alone, from what was typed: a pasted URL's scheme and path go,
     and so do an IPv6 address's brackets (added back when building URLs)."""
@@ -236,6 +241,13 @@ class GrandstreamConfigFlow(ConfigFlow, domain=DOMAIN):
                     return self.async_update_reload_and_abort(
                         entry, data_updates={CONF_HOST: host, CONF_MODEL: model}
                     )
+                if errors.get("base") in _CREDENTIAL_ERRORS:
+                    # The saved credentials don't work there, and this form has
+                    # no password field: ask for them on the next one.
+                    self._host, self._model = host, model
+                    return self._show_reconfigure_credentials(
+                        entry.data[CONF_USERNAME], errors, placeholders
+                    )
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema(
@@ -243,6 +255,43 @@ class GrandstreamConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
             description_placeholders=placeholders,
+        )
+
+    async def async_step_reconfigure_credentials(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The new address rejected the saved credentials: log in with new ones."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        placeholders = {"model": self._model}
+        if user_input is None:
+            return self._show_reconfigure_credentials(entry.data[CONF_USERNAME], errors, placeholders)
+        username = user_input[CONF_USERNAME].strip()
+        result = await self._async_try_login(
+            self._host, username, user_input[CONF_PASSWORD], errors, placeholders
+        )
+        if result is None:
+            return self._show_reconfigure_credentials(username, errors, placeholders)
+        await self.async_set_unique_id(format_mac(result[0].mac))
+        self._abort_if_unique_id_mismatch(reason="wrong_device")
+        return self.async_update_reload_and_abort(
+            entry,
+            data_updates={
+                CONF_HOST: self._host,
+                CONF_MODEL: self._model,
+                CONF_USERNAME: username,
+                CONF_PASSWORD: user_input[CONF_PASSWORD],
+            },
+        )
+
+    def _show_reconfigure_credentials(
+        self, username: str, errors: dict[str, str], placeholders: dict[str, str]
+    ) -> ConfigFlowResult:
+        return self.async_show_form(
+            step_id="reconfigure_credentials",
+            data_schema=_credentials_schema(username),
+            errors=errors,
+            description_placeholders={**placeholders, "host": self._host},
         )
 
     # ---- helpers ----------------------------------------------------------- #

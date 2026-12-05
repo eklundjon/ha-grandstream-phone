@@ -280,6 +280,59 @@ async def test_reconfigure_unreachable(
     assert result["errors"] == {"base": "cannot_connect"}
 
 
+async def test_reconfigure_asks_for_credentials_the_new_address_rejects(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    entry.add_to_hass(hass)
+    phone.password = "changed too"
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.88"}
+    )
+    assert result["step_id"] == "reconfigure_credentials"
+    assert result["errors"] == {"base": "invalid_auth_attempts"}
+    assert result["description_placeholders"]["host"] == "192.168.1.88"
+
+    result = await _credentials(hass, result["flow_id"], password="still wrong")
+    assert result["step_id"] == "reconfigure_credentials"
+    assert result["errors"] == {"base": "invalid_auth_attempts"}
+
+    result = await _credentials(hass, result["flow_id"], password="changed too")
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == "192.168.1.88"
+    assert entry.data[CONF_PASSWORD] == "changed too"
+
+
+async def test_reconfigure_credentials_for_another_handset_aborts(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    entry.add_to_hass(hass)
+    phone.password = "changed too"
+    phone.mac = "00:0B:82:AA:BB:CC"
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.88"}
+    )
+    result = await _credentials(hass, result["flow_id"], password="changed too")
+    assert result["reason"] == "wrong_device"
+    assert entry.data[CONF_HOST] == HOST
+    assert entry.data[CONF_PASSWORD] == PASSWORD
+
+
+async def test_reconfigure_locked_account_stays_on_the_address_form(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    entry.add_to_hass(hass)
+    phone.login_result = "login_locked"
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.88"}
+    )
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == {"base": "account_locked"}
+
+
 async def test_reconfigure_to_another_handset_aborts(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
 ) -> None:
