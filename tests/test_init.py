@@ -101,6 +101,7 @@ async def test_bad_password_at_setup_starts_reauth(
     phone.password = "changed on the handset"
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert entry.reason == "The handset rejected the saved credentials. Re-authenticate the integration"
     assert len(_reauth_flows(hass)) == 1
     assert len(phone.calls_to("/cgi-bin/dologin")) == 1
 
@@ -111,6 +112,7 @@ async def test_locked_account_at_setup_starts_reauth(
     phone.login_result = "login_locked"
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert entry.reason is not None and entry.reason.startswith("The handset has locked the account")
     assert len(_reauth_flows(hass)) == 1
 
 
@@ -120,6 +122,8 @@ async def test_unreachable_at_setup_retries(
     phone.transport_errors = [aiohttp.ClientError("a"), aiohttp.ClientError("b")]
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.SETUP_RETRY
+    # Shown on the integration card as "Retrying setup: ...".
+    assert entry.reason is not None and entry.reason.startswith("Could not reach the handset: ")
 
 
 async def test_setup_failing_after_login_logs_out(
@@ -160,6 +164,7 @@ async def test_poll_failure_keeps_entry_loaded(
     phone.transport_errors = [aiohttp.ClientError("a"), aiohttp.ClientError("b")]
     await coordinator.async_refresh()
     assert coordinator.last_update_success is False
+    assert str(coordinator.last_exception).startswith("Could not update from the handset: ")
     assert entry.state is ConfigEntryState.LOADED
 
     await coordinator.async_refresh()
@@ -348,3 +353,6 @@ async def test_takeover_before_any_data_is_a_failed_update(
     phone.expire_session()
     await coordinator.async_refresh()
     assert coordinator.last_update_success is False
+    assert str(coordinator.last_exception) == (
+        "Another login with the same account ended this one. Trying again in 5 minutes"
+    )

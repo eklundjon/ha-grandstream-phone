@@ -451,3 +451,53 @@ async def test_no_takeover_window_always_logs_in_again() -> None:
 )
 def test_base_url_brackets_ipv6(host: str, url: str) -> None:
     assert base_url(host) == url
+
+
+# ---- answers the client doesn't expect ------------------------------------- #
+
+
+def _answering(phone: FakePhone, path: str, payload: Any) -> FakePhone:
+    original = phone._answer
+    phone._answer = lambda m, p, kw: (200, payload) if p == path else original(m, p, kw)  # type: ignore[method-assign]
+    return phone
+
+
+@pytest.mark.parametrize(
+    ("call", "path", "payload"),
+    [
+        ("model", "/json/configs/model.define.js", {"vendor_name": "Grandstream"}),
+        ("login", "/cgi-bin/access", ["not", "a", "challenge"]),
+        ("login", "/cgi-bin/access", {"response": "error", "body": "x"}),
+        ("login", "/cgi-bin/dologin", {"response": "success", "body": {"sid": ""}}),
+        ("login", "/cgi-bin/dologin", {"response": "error", "body": "something new"}),
+        ("values", "/cgi-bin/config_get", {"unexpected": True}),
+        ("write", "/cgi-bin/config_update", {"response": "error", "body": "x"}),
+        ("battery", "/cgi-bin/api-get_battery_status", {"response": "error", "body": "x"}),
+        ("battery", "/cgi-bin/api-get_battery_status", {"response": "success"}),
+        ("wifi", "/cgi-bin/api-wifi_status_get", {"response": "error", "body": "x"}),
+        ("wifi", "/cgi-bin/api-wifi_status_get", {"response": "success"}),
+        ("accounts", "/cgi-bin/api-get_accounts", {"response": "success", "body": {}}),
+    ],
+)
+async def test_unexpected_answers_are_cannot_connect(call: str, path: str, payload: Any) -> None:
+    phone = _answering(FakePhone(role=ROLE_ADMIN), path, payload)
+    client = _client(phone)
+    calls = {
+        "model": lambda: async_get_model_info(phone, HOST),  # type: ignore[arg-type]
+        "login": client.async_login,
+        "values": lambda: client.async_get_values(["334"]),
+        "write": lambda: client.async_set_values({"334": "10"}),
+        "battery": client.async_get_battery_status,
+        "wifi": client.async_get_wifi_status,
+        "accounts": client.async_get_accounts,
+    }
+    with pytest.raises(CannotConnect):
+        await calls[call]()
+
+
+async def test_unknown_role_is_none() -> None:
+    phone = _answering(
+        FakePhone(), "/cgi-bin/dologin", {"response": "success", "body": {"sid": "abc", "role": "not a hash"}}
+    )
+    info = await _client(phone).async_login()
+    assert info.role is None

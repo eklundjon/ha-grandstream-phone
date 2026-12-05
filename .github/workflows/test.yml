@@ -14,6 +14,6 @@ jobs:
   test:
     uses: eklundjon/ha-workflows/.github/workflows/test.yml@v1.1.0
     with:
-      # Coverage is ~97%; the floor sits a few points below so a trivial change
+      # Coverage is ~99%; the floor sits a few points below so a trivial change
       # doesn't trip it. Ratchet it up rather than letting coverage drift down.
-      coverage: 94
+      coverage: 97

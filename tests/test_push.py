@@ -313,6 +313,34 @@ async def test_removing_the_entry_releases(
     assert _ours(phone, entry) == {}
 
 
+async def test_removing_an_entry_that_never_loaded_leaves_the_handset_alone(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # Set up by 0.1.x and never loaded since: no webhook, so no URLs to clear.
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert phone.calls == []
+
+
+async def test_other_device_changes_are_ignored(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None
+) -> None:
+    await _setup(hass, entry)
+    writes = len(_writes(phone))
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    device = registry.async_get_or_create(config_entry_id=other.entry_id, identifiers={("other", "1")})
+    # Another integration's device disabled, and a change other than disabling.
+    registry.async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    ours = dr.async_entries_for_config_entry(registry, entry.entry_id)[0]
+    registry.async_update_device(ours.id, name_by_user="Kitchen phone")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(_writes(phone)) == writes
+    assert entry.runtime_data.push.state == "active"
+
+
 async def test_plain_unload_keeps_slots(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None
 ) -> None:

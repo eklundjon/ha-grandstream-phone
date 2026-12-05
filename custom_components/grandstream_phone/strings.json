@@ -269,6 +269,15 @@
     },
     "write_refused": {
       "message": "The handset refused the change, even after logging in again: {error}"
+    },
+    "account_locked": {
+      "message": "The handset has locked the account after too many failed logins. Re-authenticate once it unlocks."
+    },
+    "update_failed": {
+      "message": "Could not update from the handset: {error}"
+    },
+    "session_taken_over": {
+      "message": "Another login with the same account ended this one. Trying again in {minutes} minutes."
     }
   },
   "issues": {

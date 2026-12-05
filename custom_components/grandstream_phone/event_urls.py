@@ -63,10 +63,8 @@ def async_register_webhook(hass: HomeAssistant, entry: GrandstreamConfigEntry) -
         event = query.get("e", "")
         # Anyone on the LAN who learns the URL could post to it; the MAC check
         # at least keeps one handset's events from landing on another's entry.
-        try:
-            mac = format_mac(query.get("m", ""))
-        except ValueError:
-            mac = ""
+        # format_mac returns anything it can't parse unchanged.
+        mac = format_mac(query.get("m", ""))
         if mac != entry.unique_id or event not in EVENT_SLOTS.values():
             _LOGGER.debug("Ignoring webhook call for %s: event %r", entry.title, event)
             return
