@@ -286,9 +286,13 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             await self.client.async_login()
             accounts = await self.client.async_get_accounts()
         except (InvalidAuth, AccountLocked) as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
+            raise _auth_failed(err) from err
         except GrandstreamError as err:
-            raise UpdateFailed(f"Cannot reach the handset: {err}") from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="cannot_connect",
+                translation_placeholders={"error": str(err)},
+            ) from err
         self.accounts = [
             SipAccount(int(a["id"]), bool(a.get("sip_id")))
             for a in accounts
@@ -329,7 +333,7 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         except (InvalidAuth, AccountLocked) as err:
             # Stop polling: retrying a rejected password walks the handset
             # into its lockout. The user re-enters credentials via reauth.
-            raise ConfigEntryAuthFailed(str(err)) from err
+            raise _auth_failed(err) from err
         except SessionTakenOver as err:
             self.backoff_until = dt_util.utcnow() + TAKEOVER_BACKOFF
             _LOGGER.info(
@@ -339,10 +343,18 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                 dt_util.as_local(self.backoff_until).strftime("%H:%M:%S"),
             )
             if self.data is None:
-                raise UpdateFailed(str(err)) from err
+                raise UpdateFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="session_taken_over",
+                    translation_placeholders={"minutes": str(int(TAKEOVER_BACKOFF.total_seconds() // 60))},
+                ) from err
             return self.data
         except GrandstreamError as err:
-            raise UpdateFailed(f"Handset update failed: {err}") from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
         return GrandstreamData(
             values=values,
             line_status=line_status,
@@ -480,6 +492,12 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
     async def async_shutdown(self) -> None:
         await super().async_shutdown()
         await self.client.async_logout()
+
+
+def _auth_failed(err: InvalidAuth | AccountLocked) -> ConfigEntryAuthFailed:
+    if isinstance(err, AccountLocked):
+        return ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="account_locked")
+    return ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="auth_failed")
 
 
 def to_int(value: Any) -> int | None:
