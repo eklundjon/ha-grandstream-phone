@@ -14,7 +14,11 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import (
+    ExtraStoredData,
+    RestoredExtraData,
+    RestoreEntity,
+)
 
 from .const import KEY_ACCOUNT_REGISTERED, key_account_registered
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator, GrandstreamData
@@ -146,12 +150,35 @@ class GrandstreamBatteryLow(GrandstreamEntity, RestoreEntity, BinarySensorEntity
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (last := await self.async_get_last_state()) is not None:
-            if last.state in (STATE_ON, STATE_OFF):
-                self._restored_on = last.state == STATE_ON
+        # From the extra data, which is saved even while the entity is
+        # unavailable: the saved state is then "unavailable", with no reading.
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            data = extra.as_dict()
+            on = data.get("on")
+            self._restored_on = on if isinstance(on, bool) else None
+            self._restored_attributes = {
+                k: data[k] for k in ("level", "reported") if data.get(k) is not None
+            }
+        elif (last := await self.async_get_last_state()) is not None and last.state in (
+            STATE_ON,
+            STATE_OFF,
+        ):
+            # Saved by a version without the extra data.
+            self._restored_on = last.state == STATE_ON
             self._restored_attributes = {
                 k: last.attributes[k] for k in ("level", "reported") if k in last.attributes
             }
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        attributes = self.extra_state_attributes or {}
+        return RestoredExtraData(
+            {
+                "on": self.is_on,
+                "level": attributes.get("level"),
+                "reported": attributes.get("reported"),
+            }
+        )
 
     @property
     def is_on(self) -> bool | None:
