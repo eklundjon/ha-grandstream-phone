@@ -1,8 +1,12 @@
 # Grandstream Phone for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
+
 [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![HA Version](https://img.shields.io/badge/Home%20Assistant-2025.4+-blue.svg?logo=homeassistant)](https://www.home-assistant.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+<!-- ha-marketplace:exclude-end -->
 
 A Home Assistant integration for Grandstream Wi-Fi handsets (the WP8x6 line). It talks to each handset's own web API on your network, so there's no cloud and no PBX involvement. You get the handset's backlight, sound and do-not-disturb settings as controls, and its call state, voicemail count and Wi-Fi signal as sensors.
 
@@ -91,6 +95,8 @@ The handset can request a URL whenever something happens: a call comes in, is an
   - **Battery events** drive the battery low sensor. The handset only sends them when the battery crosses its low threshold (20 % by default) going down or its sufficient threshold (60 %) going up, so the sensor is unknown until the first crossing, keeps its state through restarts, and its `level` attribute is only as fresh as the last crossing. For a live percentage, use the `admin` account's battery sensor.
 - Note that the webhook ID in each URL is the only thing protecting it, since the handset can't authenticate. The webhook only accepts requests from your local network, and ignores ones that don't carry this handset's MAC address.
 
+<!-- ha-marketplace:exclude-start -->
+
 ## Install
 
 It's in the default catalog of the Marketplace (and of HACS before it), so you can find it by name. The badge opens it directly:
@@ -109,7 +115,7 @@ Search HACS for **Grandstream Phone**, open it, click **Download**, and restart 
 
 Copy `custom_components/grandstream_phone` into your Home Assistant `config/custom_components/` folder and restart Home Assistant.
 
-However you install it, the Grandstream icon only shows up on the integration page after a restart. Clearing the browser cache isn't enough.
+<!-- ha-marketplace:exclude-end -->
 
 ## Setup
 
@@ -130,7 +136,7 @@ The polling interval (30 seconds by default, 10–300) is under **Configure** on
 
 ## What you can do with it
 
-Some ideas, from the obvious to the slightly less so. The first four come as blueprints: click the badge to import one, then create an automation from it under Settings → Automations & scenes → Blueprints. The blueprints live in [blueprints/](blueprints/automation/grandstream_phone/).
+Some ideas, from the obvious to the slightly less so. The first four come as blueprints: click the badge to import one, then create an automation from it under Settings → Automations & scenes → Blueprints. The blueprints live in [blueprints/](https://github.com/eklundjon/ha-grandstream-phone/tree/main/blueprints/automation/grandstream_phone).
 
 ### Quiet nights
 
@@ -229,6 +235,7 @@ Handsets have more than one SIP account (three on the WP826). If one is set up a
 - **Entities unavailable now and then.** With the screen dark, the handset's Wi-Fi power saving can make it slow to answer. The integration retries once before giving up for that poll, so an occasional gap is expected; constant gaps aren't.
 - **Kicked out of the handset's web interface.** Home Assistant is logged in with the same account you are, and took the session back (it waits 5 minutes after losing it, or less if you change something from Home Assistant). See [Before you start](#before-you-start).
 - **Pushed events don't arrive** (states only change at the 30-second poll). Check Settings → Repairs first. Otherwise the handset probably can't reach Home Assistant: a firewall on the Home Assistant host blocking port 8123, or a local URL the handset can't resolve. The diagnostics download shows the push state and when the last event arrived.
+- **No Grandstream icon on the integration page.** It only shows up after a restart of Home Assistant. Clearing the browser cache isn't enough.
 - **An entity is unavailable on an untested model.** The handset doesn't report that setting, or reports it differently. A diagnostics download in a [device support report](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=device_support.yml) is enough to sort that out.
 
 To report a problem, open the integration's device page, use ⋮ → **Download diagnostics**, and attach the file to a [bug report](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=bug_report.yml). Diagnostics include the handset's model, firmware and settings, but not its address, credentials, MAC, Wi-Fi name or any caller details.
@@ -256,6 +263,8 @@ The handset keeps every setting as Home Assistant last left it: brightness, DND,
 
 Device reports are the most useful contribution: they're how a model moves from "probably works" to verified. Code contributions are welcome too.
 
+<!-- ha-marketplace:exclude-start -->
+
 Tests run against a fake handset that serves responses captured from a real one. Captures from a new model or firmware go in their own folder; see [tests/fixtures/README.md](tests/fixtures/README.md). To run the tests:
 
 ```bash
@@ -266,6 +275,8 @@ uv pip install --python .venv-test/bin/python -r requirements_ha_latest.txt -r r
 
 `scripts/client_smoke.py` exercises the API client against a real handset, and changes nothing it doesn't put back.
 
+<!-- ha-marketplace:exclude-end -->
+
 ## License
 
-MIT. See [LICENSE](LICENSE). The Grandstream name and logo are trademarks of Grandstream Networks, Inc.
+MIT. See [LICENSE](https://github.com/eklundjon/ha-grandstream-phone/blob/main/LICENSE). The Grandstream name and logo are trademarks of Grandstream Networks, Inc.
