@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import aiohttp
+import pytest
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
@@ -10,6 +11,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.grandstream_phone.config_flow import _clean_host
 from custom_components.grandstream_phone.const import CONF_MODEL, DOMAIN
 
 from .conftest import UNIQUE_ID
@@ -56,6 +58,28 @@ async def test_add_verified_handset(hass: HomeAssistant, phone: FakePhone) -> No
     first_logout = paths.index("/cgi-bin/dologout")
     logins = [i for i, p in enumerate(paths) if p == "/cgi-bin/dologin"]
     assert logins[0] < first_logout < logins[1]
+
+
+@pytest.mark.parametrize(
+    ("typed", "host"),
+    [
+        ("192.168.1.50", "192.168.1.50"),
+        ("https://192.168.1.50/", "192.168.1.50"),
+        ("http://phone.lan/index.html", "phone.lan"),
+        ("phone.lan/", "phone.lan"),
+        ("[fd00::50]", "fd00::50"),
+        ("https://[fd00::50]/", "fd00::50"),
+    ],
+)
+def test_clean_host(typed: str, host: str) -> None:
+    assert _clean_host(typed) == host
+
+
+async def test_add_handset_from_a_pasted_url(hass: HomeAssistant, phone: FakePhone) -> None:
+    result = await _start(hass, f"https://{HOST}/")
+    assert result["step_id"] == "credentials"
+    result = await _credentials(hass, result["flow_id"])
+    assert result["data"][CONF_HOST] == HOST
 
 
 async def test_unreachable_host(hass: HomeAssistant, phone: FakePhone) -> None:

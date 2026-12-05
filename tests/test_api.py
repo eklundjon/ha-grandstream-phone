@@ -25,6 +25,7 @@ from custom_components.grandstream_phone.api import (
     WriteRejected,
     _is_blank_session,
     async_get_model_info,
+    base_url,
 )
 
 from .fake_phone import (
@@ -438,3 +439,15 @@ async def test_no_takeover_window_always_logs_in_again() -> None:
     await client.async_get_values(["334"])
     phone.expire_session()
     assert await client.async_get_values(["334"]) == {"334": "60"}
+
+
+@pytest.mark.parametrize(
+    ("host", "url"),
+    [
+        ("192.168.1.50", "https://192.168.1.50"),
+        ("phone.lan", "https://phone.lan"),
+        ("fd00::50", "https://[fd00::50]"),
+    ],
+)
+def test_base_url_brackets_ipv6(host: str, url: str) -> None:
+    assert base_url(host) == url

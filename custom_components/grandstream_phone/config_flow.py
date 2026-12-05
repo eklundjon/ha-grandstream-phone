@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import urlsplit
 
 import voluptuous as vol
 from homeassistant.config_entries import (
@@ -50,6 +51,18 @@ from .coordinator import async_get_session
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
+def _clean_host(value: str) -> str:
+    """The host alone, from what was typed: a pasted URL's scheme and path go,
+    and so do an IPv6 address's brackets (added back when building URLs)."""
+    host = value.strip()
+    if "://" in host:
+        host = urlsplit(host).netloc
+    host = host.rstrip("/")
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    return host
+
+
 def _credentials_schema(username: str = DEFAULT_USERNAME) -> vol.Schema:
     return vol.Schema(
         {
@@ -82,7 +95,7 @@ class GrandstreamConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            host = user_input[CONF_HOST].strip()
+            host = _clean_host(user_input[CONF_HOST])
             try:
                 info = await async_get_model_info(async_get_session(self.hass), host)
             except CannotConnect:
@@ -208,7 +221,7 @@ class GrandstreamConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         placeholders = {"model": entry.data.get(CONF_MODEL, "")}
         if user_input is not None:
-            host = user_input[CONF_HOST].strip()
+            host = _clean_host(user_input[CONF_HOST])
             try:
                 model = str((await async_get_model_info(async_get_session(self.hass), host))["model"])
             except CannotConnect:

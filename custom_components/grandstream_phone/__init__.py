@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
+from .api import base_url
 from .const import CONF_MODEL, DOMAIN, MANUFACTURER
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator
 from .event_urls import (
@@ -53,7 +54,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GrandstreamConfigEntry) 
         model=entry.data.get(CONF_MODEL),
         name=entry.title,
         sw_version=info.firmware if info else None,
-        configuration_url=f"https://{entry.data[CONF_HOST]}",
+        configuration_url=base_url(entry.data[CONF_HOST]),
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
