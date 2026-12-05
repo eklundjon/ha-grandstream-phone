@@ -99,6 +99,17 @@ async def test_wrong_password_then_right(hass: HomeAssistant, phone: FakePhone) 
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
+async def test_wrong_password_without_a_count(hass: HomeAssistant, phone: FakePhone) -> None:
+    # Some answers to a wrong password carry no attempts-left count.
+    original = phone._answer
+    phone._answer = lambda m, p, kw: (  # type: ignore[method-assign]
+        (200, {"response": "error", "body": "wrong"}) if p == "/cgi-bin/dologin" else original(m, p, kw)
+    )
+    result = await _start(hass)
+    result = await _credentials(hass, result["flow_id"])
+    assert result["errors"] == {"base": "invalid_auth"}
+
+
 async def test_locked_account(hass: HomeAssistant, phone: FakePhone) -> None:
     phone.login_result = "login_locked"
     result = await _start(hass)
