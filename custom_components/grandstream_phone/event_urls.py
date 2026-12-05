@@ -70,6 +70,11 @@ def async_register_webhook(hass: HomeAssistant, entry: GrandstreamConfigEntry) -
         if mac != entry.unique_id or event not in EVENT_SLOTS.values():
             _LOGGER.debug("Ignoring webhook call for %s: event %r", entry.title, event)
             return
+        if entry.runtime_data.push.state == "disabled":
+            # Device disabled, but a release that failed left our URLs on the
+            # handset. Its entities are off; don't wake the poll for it.
+            _LOGGER.debug("Ignoring %s from %s: device disabled", event, entry.title)
+            return
         entry.runtime_data.async_handle_push(event, query)
 
     webhook.async_register(
@@ -183,6 +188,21 @@ async def async_release_removed(hass: HomeAssistant, entry: GrandstreamConfigEnt
         await client.async_logout()
 
 
+async def async_sync_slots(hass: HomeAssistant, entry: GrandstreamConfigEntry) -> None:
+    """Claim or release the handset's slots, whichever the device's state calls for.
+
+    Decided under the lock, from the device's state then, so that when the
+    device is disabled and re-enabled in quick succession, the last one wins.
+    """
+    coordinator = entry.runtime_data
+    async with coordinator.slots_lock:
+        if device_disabled(hass, entry):
+            coordinator.push.state = "disabled"
+            await async_release_slots(hass, entry, coordinator.client)
+        else:
+            await async_claim_slots(hass, entry)
+
+
 @callback
 def async_track_device_disable(hass: HomeAssistant, entry: GrandstreamConfigEntry) -> None:
     """Release when the handset's device is disabled; claim again when re-enabled."""
@@ -194,12 +214,14 @@ def async_track_device_disable(hass: HomeAssistant, entry: GrandstreamConfigEntr
         device = dr.async_get(hass).async_get(event.data["device_id"])
         if device is None or not _belongs_to(device, entry.entry_id):
             return
-        coordinator = entry.runtime_data
         if device.disabled_by is not None:
-            coordinator.push.state = "disabled"
-            hass.async_create_task(async_release_slots(hass, entry, coordinator.client))
-        else:
-            hass.async_create_task(async_claim_slots(hass, entry))
+            # Right away, so pushes stop counting before the release is done.
+            entry.runtime_data.push.state = "disabled"
+        # A background task: unloading cancels it rather than wait for it after
+        # the session has been logged out.
+        entry.async_create_background_task(
+            hass, async_sync_slots(hass, entry), f"{DOMAIN} event URLs {entry.entry_id}"
+        )
 
     entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, changed))
 

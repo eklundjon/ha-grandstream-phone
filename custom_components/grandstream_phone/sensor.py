@@ -18,43 +18,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import KEY_UNREAD_VOICEMAIL, key_unread_voicemail
-from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator, GrandstreamData
+from .coordinator import (
+    LINE_STATES,
+    GrandstreamConfigEntry,
+    GrandstreamCoordinator,
+    GrandstreamData,
+    line_state,
+    to_int,
+)
 from .entity import GrandstreamEntity, async_remove_entities
 
 PARALLEL_UPDATES = 0
-
-# Line states, most significant first, and the option each is reported as.
-# Seen on a WP826: ringing, connected, onhold, and ringback while an outgoing
-# call rings at the far end. dialing, calling and conference are from the web
-# UI's own state table. Its others (ending, failed, transfer, ...) stay unknown.
-LINE_STATES = {
-    "ringing": "ringing",
-    "connected": "connected",
-    "conference": "connected",
-    "dialing": "dialing",
-    "calling": "dialing",
-    "ringback": "dialing",
-    "onhold": "on_hold",
-}
-
-
-def line_state(data: GrandstreamData) -> str | None:
-    """The handset's overall call state, from its per-line states."""
-    states = {str(line.get("state")) for line in data.line_status if isinstance(line, dict)}
-    for raw, option in LINE_STATES.items():
-        if raw in states:
-            return option
-    if states <= {"idle"}:
-        return "idle"
-    return None  # only states this integration doesn't know
-
-
-def _int(value: Any) -> int | None:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
-
 
 @dataclass(frozen=True, kw_only=True)
 class GrandstreamSensorDescription(SensorEntityDescription):
@@ -80,7 +54,7 @@ SENSORS = (
         key="unread_voicemail",
         translation_key="unread_voicemail",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: _int(data.values.get(KEY_UNREAD_VOICEMAIL)),
+        value_fn=lambda data: to_int(data.values.get(KEY_UNREAD_VOICEMAIL)),
         available_fn=lambda data: KEY_UNREAD_VOICEMAIL in data.values,
     ),
     # The handset only gives battery status to its admin account.
@@ -90,7 +64,7 @@ SENSORS = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: _int((data.battery or {}).get("capacity")),
+        value_fn=lambda data: to_int((data.battery or {}).get("capacity")),
         exists_fn=lambda coordinator: coordinator.is_admin,
         available_fn=lambda data: data.battery is not None,
     ),
@@ -100,7 +74,7 @@ SENSORS = (
         translation_key="wifi_signal",
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: _int((data.wifi or {}).get("signal")),
+        value_fn=lambda data: to_int((data.wifi or {}).get("signal")),
         available_fn=lambda data: data.wifi is not None,
     ),
 )
@@ -115,7 +89,7 @@ def account_sensors(coordinator: GrandstreamCoordinator) -> list[GrandstreamSens
             account=account.number,
             state_class=SensorStateClass.MEASUREMENT,
             entity_registry_enabled_default=account.configured,
-            value_fn=lambda data, key=key: _int(data.values.get(key)),
+            value_fn=lambda data, key=key: to_int(data.values.get(key)),
             available_fn=lambda data, key=key: key in data.values,
         )
         for account in coordinator.accounts

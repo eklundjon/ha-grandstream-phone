@@ -329,12 +329,27 @@ async def test_device_disable_releases_and_enable_claims(
     device = dr.async_entries_for_config_entry(registry, entry.entry_id)[0]
 
     registry.async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert _ours(phone, entry) == {}
 
     registry.async_update_device(device.id, disabled_by=None)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert set(_ours(phone, entry)) == set(EVENT_SLOT_KEYS)
+
+
+async def test_quick_disable_and_enable_ends_claimed(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None
+) -> None:
+    await _setup(hass, entry)
+    registry = dr.async_get(hass)
+    device = dr.async_entries_for_config_entry(registry, entry.entry_id)[0]
+
+    # Re-enabled before the release has touched the handset.
+    registry.async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    registry.async_update_device(device.id, disabled_by=None)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert set(_ours(phone, entry)) == set(EVENT_SLOT_KEYS)
+    assert entry.runtime_data.push.state == "active"
 
 
 async def test_setup_with_device_disabled_releases(
@@ -393,6 +408,27 @@ async def test_webhook_ignores_strangers(
     resp = await client.get(f"/api/webhook/{entry.data[CONF_WEBHOOK_ID]}", params=params)
     assert resp.status == 200
     assert entry.runtime_data.push.last_event is None
+
+
+async def test_webhook_ignored_while_device_disabled(
+    hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry, internal_url: None
+) -> None:
+    await _setup(hass, entry)
+    registry = dr.async_get(hass)
+    device = dr.async_entries_for_config_entry(registry, entry.entry_id)[0]
+    registry.async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    polls = len(phone.calls_to("/cgi-bin/api-get_line_status"))
+
+    # Our URLs were left on the handset by a release that failed.
+    client = await hass_client_no_auth()
+    resp = await client.get(
+        f"/api/webhook/{entry.data[CONF_WEBHOOK_ID]}", params={"e": "incoming", "m": "00:0B:82:12:34:56"}
+    )
+    assert resp.status == 200
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.push.last_event is None
+    assert len(phone.calls_to("/cgi-bin/api-get_line_status")) == polls
 
 
 async def test_webhook_is_get_only(

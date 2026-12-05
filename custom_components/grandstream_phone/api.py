@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import logging
 import re
 import time
@@ -126,6 +127,15 @@ def _role_from(role_hash: str, sid: str) -> str | None:
     return None
 
 
+def base_url(host: str) -> str:
+    """The handset's web interface, with a bare IPv6 address in brackets."""
+    try:
+        ipaddress.IPv6Address(host)
+    except ValueError:
+        return f"https://{host}"
+    return f"https://[{host}]"
+
+
 async def async_get_model_info(
     session: aiohttp.ClientSession,
     host: str,
@@ -136,7 +146,7 @@ async def async_get_model_info(
     Returns the parsed ``/json/configs/model.define.js`` document, which carries
     ``model``, ``vendor_name`` and a ``defines`` map of feature flags.
     """
-    url = f"https://{host}/json/configs/model.define.js"
+    url = f"{base_url(host)}/json/configs/model.define.js"
     for attempt in range(2):
         try:
             async with session.get(url, ssl=False, timeout=timeout) as resp:
@@ -169,7 +179,7 @@ class GrandstreamClient:
     ) -> None:
         self._session = session
         self._host = host
-        self._base = f"https://{host}"
+        self._base = base_url(host)
         self._username = username
         self._password = password
         self._timeout = timeout

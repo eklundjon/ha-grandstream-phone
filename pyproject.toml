@@ -10,7 +10,7 @@ pythonpath = ["."]
 # Self-owned, deliberately lean rule set (we don't track HA core's config —
 # nothing enforces it on a custom component, and chasing it is pure churn).
 # The ruff version is pinned in requirements_test.txt for reproducible CI.
-target-version = "py312"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = [

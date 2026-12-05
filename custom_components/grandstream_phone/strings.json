@@ -46,6 +46,18 @@
         "data": {
           "host": "Host"
         }
+      },
+      "reconfigure_credentials": {
+        "title": "Log in to the {model} at its new address",
+        "description": "The handset at {host} rejected the saved credentials. Enter the ones it uses now.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "`user` or `admin`.",
+          "password": "The handset locks the account after 5 failed logins."
+        }
       }
     },
     "error": {

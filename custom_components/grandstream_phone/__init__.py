@@ -7,15 +7,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
+from .api import base_url
 from .const import CONF_MODEL, DOMAIN, MANUFACTURER
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator
 from .event_urls import (
-    async_claim_slots,
     async_register_webhook,
     async_release_removed,
     async_release_slots,
+    async_sync_slots,
     async_track_device_disable,
-    device_disabled,
     ensure_webhook_id,
 )
 
@@ -36,8 +36,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GrandstreamConfigEntry) 
     coordinator = GrandstreamCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
-    # Logs out on unload. Newer Home Assistant also does this for coordinators
-    # tied to an entry; a second call is a no-op.
+    # Logs out on unload. The coordinator registers this for its entry already
+    # (from before setup, so a failed setup logs out too); a second call is a
+    # no-op.
     entry.async_on_unload(coordinator.async_shutdown)
     # Options (the polling interval) are read at setup, so apply them by reloading.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -53,7 +54,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GrandstreamConfigEntry) 
         model=entry.data.get(CONF_MODEL),
         name=entry.title,
         sw_version=info.firmware if info else None,
-        configuration_url=f"https://{entry.data[CONF_HOST]}",
+        configuration_url=base_url(entry.data[CONF_HOST]),
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -62,11 +63,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GrandstreamConfigEntry) 
     # device disabled, make sure it doesn't point here).
     async_register_webhook(hass, entry)
     async_track_device_disable(hass, entry)
-    if device_disabled(hass, entry):
-        coordinator.push.state = "disabled"
-        await async_release_slots(hass, entry, coordinator.client)
-    else:
-        await async_claim_slots(hass, entry)
+    await async_sync_slots(hass, entry)
     return True
 
 

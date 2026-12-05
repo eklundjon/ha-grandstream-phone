@@ -21,18 +21,23 @@ from homeassistant.const import (
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.restore_state import async_get as async_get_restore_state
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     mock_restore_cache,
+    mock_restore_cache_with_extra_data,
 )
 
 from custom_components.grandstream_phone.binary_sensor import BINARY_SENSORS
 from custom_components.grandstream_phone.const import DOMAIN, KEY_DND
-from custom_components.grandstream_phone.coordinator import GrandstreamData, apply_push
+from custom_components.grandstream_phone.coordinator import (
+    GrandstreamData,
+    apply_push,
+    line_state,
+)
 from custom_components.grandstream_phone.diagnostics import (
     async_get_config_entry_diagnostics,
 )
-from custom_components.grandstream_phone.sensor import line_state
 
 from .conftest import UNIQUE_ID
 from .fake_phone import FakePhone, load_fixture
@@ -343,6 +348,7 @@ async def test_repeated_call_event_is_dropped(
         (("ringing", "connected"), "ringing"),
         (("idle", "idle"), "idle"),
         (("failed",), None),
+        ((), None),  # no lines listed: not known to be idle
     ],
 )
 def test_line_state_from_raw_states(states: tuple[str, ...], expected: str | None) -> None:
@@ -447,6 +453,33 @@ async def test_battery_low_restores_after_restart(
     state = hass.states.get(entity_id)
     assert state is not None and state.state == STATE_ON
     assert state.attributes["level"] == 18
+
+
+async def test_battery_low_restores_a_reading_saved_while_unavailable(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # Home Assistant stopped while the handset was unreachable: the saved state
+    # is "unavailable", and only the extra data has the reading.
+    entity_id = f"binary_sensor.{entry.title.lower().replace(' ', '_')}_battery_low"
+    er.async_get(hass).async_get_or_create(
+        "binary_sensor", DOMAIN, f"{UNIQUE_ID}_battery_low", suggested_object_id=entity_id.split(".")[1]
+    )
+    mock_restore_cache_with_extra_data(
+        hass,
+        [(State(entity_id, STATE_UNAVAILABLE), {"on": True, "level": 18, "reported": "2026-10-04T12:00:00+00:00"})],
+    )
+    await _setup(hass, entry)
+    state = hass.states.get(entity_id)
+    assert state is not None and state.state == STATE_ON
+    assert state.attributes["level"] == 18
+
+    stored = {s.state.entity_id: s for s in async_get_restore_state(hass).async_get_stored_states()}
+    assert stored[entity_id].extra_data is not None
+    assert stored[entity_id].extra_data.as_dict() == {
+        "on": True,
+        "level": 18,
+        "reported": "2026-10-04T12:00:00+00:00",
+    }
 
 
 # ---- on charger (admin) ---------------------------------------------------------- #
