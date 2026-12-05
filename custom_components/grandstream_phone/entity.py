@@ -58,6 +58,11 @@ class GrandstreamEntity(CoordinatorEntity[GrandstreamCoordinator]):
         # setup registers the device in full; this just links to it.
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device_id)})
 
+    @property
+    def available(self) -> bool:
+        # A push while polls fail shows the handset is up (see the coordinator).
+        return super().available or self.coordinator.pushed_during_outage
+
 
 class GrandstreamValueEntity(GrandstreamEntity):
     """An entity backed by one handset setting or runtime value.
