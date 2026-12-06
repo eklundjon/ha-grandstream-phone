@@ -9,13 +9,13 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.grandstream_phone.config_flow import _clean_host
 from custom_components.grandstream_phone.const import CONF_MODEL, DOMAIN
 
 from .conftest import UNIQUE_ID
 from .fake_phone import HOST, PASSWORD, SOURCE_MODEL, USERNAME, FakePhone
+from .ha_compat import MockConfigEntry
 
 
 async def _start(hass: HomeAssistant, host: str = HOST):

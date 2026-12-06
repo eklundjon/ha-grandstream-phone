@@ -15,7 +15,6 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.discovery_flow import DiscoveryKey
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.grandstream_phone.const import (
     DOMAIN,
@@ -36,6 +35,7 @@ from .fake_phone import (
     FakePhone,
     load_fixture,
 )
+from .ha_compat import MockConfigEntry
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:

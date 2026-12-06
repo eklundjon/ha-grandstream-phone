@@ -18,7 +18,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.grandstream_phone.api import GrandstreamClient
 from custom_components.grandstream_phone.const import DOMAIN
@@ -36,6 +35,7 @@ from custom_components.grandstream_phone.push import (
 
 from .conftest import UNIQUE_ID
 from .fake_phone import EVENT_SLOT_KEYS, HOST, PASSWORD, USERNAME, FakePhone
+from .ha_compat import MockConfigEntry
 
 INTERNAL_URL = "http://192.168.1.10:8123"
 FOREIGN = "http://192.168.1.99:8123/api/webhook/someone-elses?e=x"
@@ -157,22 +157,14 @@ async def test_release_over_a_blank_dead_session_clears_our_slots() -> None:
 
 
 async def test_take_over_repair(
-    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None
+    hass: HomeAssistant, hass_client, phone: FakePhone, entry: MockConfigEntry, internal_url: None
 ) -> None:
     phone.values["8310"] = FOREIGN
     await _setup(hass, entry)
     assert await async_setup_component(hass, "repairs", {})
 
-    from custom_components.grandstream_phone.repairs import async_create_fix_flow
-
     issue_id = f"slots_in_use_{entry.entry_id}"
-    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
-    flow = await async_create_fix_flow(hass, issue_id, issue.data)
-    flow.hass = hass
-    flow.issue_id = issue_id
-    result = await flow.async_step_init()
-    assert result["step_id"] == "confirm"
-    result = await flow.async_step_confirm({})
+    result = await _fix(hass, hass_client, issue_id)
     assert result["type"] == "create_entry"
 
     assert set(_ours(phone, entry)) == set(EVENT_SLOT_KEYS)

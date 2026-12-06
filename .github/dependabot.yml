@@ -20,9 +20,11 @@ updates:
 
   # Python test dependencies: requirements_test.txt and requirements_ha_latest.txt.
   # In practice this bumps two pins: ruff (the shared lint job reads it straight
-  # out of requirements_test.txt) and PHACC in requirements_ha_latest.txt, which moves
-  # CI's "HA latest" job to each new Home Assistant release. PHACC gets its own
-  # group so a Home Assistant bump that breaks something doesn't hold up ruff.
+  # out of requirements_test.txt) and pytest-homeassistant in
+  # requirements_ha_latest.txt, which moves CI's "HA latest" job to each new Home
+  # Assistant release. That gets its own group so a Home Assistant bump that
+  # breaks something doesn't hold up ruff. The pattern is exact on purpose:
+  # "pytest-homeassistant*" would also match the old custom-component package.
   #
   # Dependabot resolves with the Python in .python-version. Keep that file at the
   # "HA latest" job's Python (the shared workflow's latest-python input).
@@ -35,6 +37,6 @@ updates:
       prefix: chore
     groups:
       home-assistant:
-        patterns: ["pytest-homeassistant-custom-component"]
+        patterns: ["pytest-homeassistant"]
       python:
         patterns: ["*"]
