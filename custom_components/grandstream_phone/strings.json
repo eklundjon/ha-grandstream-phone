@@ -120,6 +120,7 @@
               "answered": "Answered",
               "outgoing": "Outgoing",
               "missed": "Missed",
+              "rejected": "Declined",
               "ended": "Ended"
             }
           }

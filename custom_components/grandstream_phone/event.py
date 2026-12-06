@@ -30,7 +30,7 @@ async def async_setup_entry(
 
 
 class GrandstreamCallEvent(GrandstreamEntity, EventEntity):
-    """Fires on incoming, answered, outgoing, missed and ended calls.
+    """Fires on incoming, answered, outgoing, missed, declined and ended calls.
 
     Event data carries the other party's `number` and `name`. Only pushed
     events produce these; polling alone never does.

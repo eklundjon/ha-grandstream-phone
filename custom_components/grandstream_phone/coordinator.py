@@ -52,6 +52,8 @@ CALL_EVENT_TYPES = {
     "answered": "answered",
     "outgoing": "outgoing",
     "missed": "missed",
+    # Declined on the handset (1.0.3.40: no idle or missed with it).
+    "rejected": "rejected",
     "terminated": "ended",
 }
 
@@ -476,7 +478,7 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         call = next((c for c in reversed(self._calls) if c[0] == number), None)
         if call is None and event == "terminated":
             call = next((c for c in reversed(self._calls) if c[2]), None)
-        if call is None and event in ("missed", "terminated") and len(self._calls) == 1:
+        if call is None and event in ("missed", "rejected", "terminated") and len(self._calls) == 1:
             # The only call there is; drop it rather than keep it forever.
             self._calls.clear()
         if call is not None:
@@ -485,7 +487,7 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                 number, name = known_number, known_name
             elif name in ("", number):
                 name = known_name
-            if event in ("missed", "terminated"):
+            if event in ("missed", "rejected", "terminated"):
                 self._calls.remove(call)
         return {"number": number, "name": name}
 

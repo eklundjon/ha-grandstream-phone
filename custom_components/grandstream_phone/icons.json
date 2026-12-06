@@ -36,6 +36,7 @@
               "answered": "mdi:phone-in-talk",
               "outgoing": "mdi:phone-outgoing",
               "missed": "mdi:phone-missed",
+              "rejected": "mdi:phone-cancel",
               "ended": "mdi:phone-hangup"
             }
           }

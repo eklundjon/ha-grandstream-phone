@@ -61,7 +61,7 @@ One device per handset, with these entities:
 | Auto-answer delay | number | 0–10 s, for every account with auto-answer on |
 | Incoming call, Missed call, Charged, Voicemail, Message LED | switch | Whether the notification LED lights for each. Disabled by default |
 | Call state | sensor | Idle / Ringing / Dialing / Connected / On hold |
-| Call | event | Incoming / Answered / Outgoing / Missed / Ended, with the other party's number and name. Needs [pushed events](#pushed-events) |
+| Call | event | Incoming / Answered / Outgoing / Missed / Declined / Ended, with the other party's number and name. Needs [pushed events](#pushed-events) |
 | Ringing | binary sensor | |
 | In use | binary sensor | On during a call, including on hold |
 | Unread voicemail | sensor | Account 1 |

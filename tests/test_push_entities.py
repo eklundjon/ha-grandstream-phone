@@ -249,6 +249,15 @@ async def test_outgoing_call_cancelled_while_ringing_ends(
     await _push(hass, client, entry, "missed", r="10", n="10")
     assert fired == [("incoming", "10", "Kitchen Phone"), ("missed", "10", "Kitchen Phone")]
 
+    # Declined on the handset: busy, incoming, then rejected and nothing more
+    # (1.0.3.40). It's not a missed call, and the call is done with.
+    fired.clear()
+    await _push(hass, client, entry, "busy")
+    await _push(hass, client, entry, "incoming", **CALLER)
+    await _push(hass, client, entry, "rejected", r="10", n="10")
+    assert fired == [("incoming", "10", "Kitchen Phone"), ("rejected", "10", "Kitchen Phone")]
+    assert entry.runtime_data._calls == []
+
 
 async def test_call_waiting_keeps_each_calls_details(
     hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry
