@@ -317,6 +317,34 @@ async def test_call_after_a_failed_poll_fires_from_available(
     assert all(new != STATE_UNAVAILABLE for _, new in changes)
 
 
+async def test_push_during_an_outage_doesnt_log_it_again(
+    hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry, caplog
+) -> None:
+    # A push brings the entities back, but polls keep failing: the outage is
+    # still one outage, logged once when it starts and once when it ends.
+    await _setup(hass, entry)
+    client = await hass_client_no_auth()
+    coordinator = entry.runtime_data
+    entity_id = _entity_id(hass, "sensor", "call_state")
+
+    phone.transport_errors = [aiohttp.ClientConnectionError()] * 2
+    await coordinator.async_refresh()
+    assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+
+    with patch.object(coordinator, "async_request_refresh", AsyncMock()):
+        await _push(hass, client, entry, "incoming", **CALLER)
+    assert hass.states.get(entity_id).state == "ringing"
+
+    phone.transport_errors = [aiohttp.ClientConnectionError()] * 2
+    await coordinator.async_refresh()
+    assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+
+    await coordinator.async_refresh()
+    assert hass.states.get(entity_id).state != STATE_UNAVAILABLE
+    assert caplog.text.count("Error fetching") == 1
+    assert caplog.text.count("data recovered") == 1
+
+
 async def test_repeated_call_event_is_dropped(
     hass: HomeAssistant, hass_client_no_auth, phone: FakePhone, entry: MockConfigEntry, freezer
 ) -> None:
