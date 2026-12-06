@@ -151,9 +151,6 @@
       "led_missed_call": {
         "default": "mdi:phone-missed"
       },
-      "led_charging": {
-        "default": "mdi:battery-charging"
-      },
       "led_charged": {
         "default": "mdi:battery"
       },

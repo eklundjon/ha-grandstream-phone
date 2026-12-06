@@ -243,9 +243,6 @@
       "led_missed_call": {
         "name": "Missed call LED"
       },
-      "led_charging": {
-        "name": "Charging LED"
-      },
       "led_charged": {
         "name": "Charged LED"
       },

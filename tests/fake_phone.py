@@ -130,8 +130,8 @@ class FakePhone:
             "82315": "0",
             "22651": "0",
             "1439": "1",
-            # Notification LEDs, as shipped: all off.
-            **dict.fromkeys(("82285", "82286", "82287", "82288", "82289", "82290"), "0"),
+            # Notification LEDs, stored inverted: all on.
+            **dict.fromkeys(("82285", "82286", "82288", "82289", "82290"), "0"),
             # The event URL settings ("Action URLs"), empty as shipped.
             **dict.fromkeys(EVENT_SLOT_KEYS, ""),
         }

@@ -39,11 +39,13 @@ KEY_VIBRATE_CALLS = "82314"  # 0/1
 KEY_VIBRATE_NOTIFICATIONS = "82315"  # 0/1
 KEY_SILENT_CHARGING = "22651"  # 0/1: silent while on the charger
 KEY_HEADSET_RING = "1439"  # with a headset: 0 ring it only, 1 it and the speaker, 2 speaker only
-# Notification LED, per reason it lights: 0/1 each. Writable by `user` (1.0.3.40).
+# Notification LED, per reason it lights. Stored inverted: 0 lights it, 1 doesn't
+# (the web UI flips them; seen on the handset, WP826 fw 1.0.3.40). Writable by
+# `user`. P82287 (charging) is left out: neither the web UI nor the handset's
+# menu has it.
 LED_KEYS = {
     "incoming_call": "82285",
     "missed_call": "82286",
-    "charging": "82287",
     "charged": "82288",
     "voicemail": "82289",
     "message": "82290",  # instant message
