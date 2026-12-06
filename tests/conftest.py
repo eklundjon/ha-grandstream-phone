@@ -3,19 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.grandstream_phone.const import CONF_MODEL, DOMAIN
 
 from .fake_phone import HOST, PASSWORD, SOURCE_MODEL, USERNAME, FakePhone
-
-# PHACC is auto-discovered as a pytest plugin, but declaring it is the
-# documented pattern and keeps fixture resolution explicit.
-pytest_plugins = "pytest_homeassistant_custom_component"
+from .ha_compat import MockConfigEntry
 
 # The fake handset's MAC (see fixtures/README.md), as format_mac() writes it.
 UNIQUE_ID = "00:0b:82:12:34:56"
@@ -23,8 +20,24 @@ UNIQUE_ID = "00:0b:82:12:34:56"
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
-    """Allow Home Assistant to load the custom integration in tests."""
+    """Allow Home Assistant to load the custom integration in tests.
+
+    pytest-homeassistant does this by default; the minimum job's
+    pytest-homeassistant-custom-component does not.
+    """
     yield
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    """Give each test's Home Assistant an empty config directory of its own.
+
+    pytest-homeassistant otherwise uses tests/testing_config, and the blueprint
+    integration writes its default blueprints there, into the repo. The minimum
+    job's pytest-homeassistant-custom-component has no such fixture, so there
+    this goes unused and Home Assistant gets a directory inside that package.
+    """
+    return str(tmp_path)
 
 
 @pytest.fixture

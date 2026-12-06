@@ -22,11 +22,6 @@ from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.restore_state import async_get as async_get_restore_state
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    mock_restore_cache,
-    mock_restore_cache_with_extra_data,
-)
 
 from custom_components.grandstream_phone.binary_sensor import BINARY_SENSORS
 from custom_components.grandstream_phone.const import DOMAIN, KEY_DND
@@ -41,6 +36,11 @@ from custom_components.grandstream_phone.diagnostics import (
 
 from .conftest import UNIQUE_ID
 from .fake_phone import FakePhone, load_fixture
+from .ha_compat import (
+    MockConfigEntry,
+    mock_restore_cache,
+    mock_restore_cache_with_extra_data,
+)
 
 MAC = "00:0B:82:12:34:56"
 CALLER = {"r": "10", "n": "Kitchen Phone"}

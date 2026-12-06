@@ -1,20 +1,28 @@
 # Test dependencies for the Grandstream Phone integration.
 #
-# pytest, pytest-asyncio and the aiohttp mock all come transitively via
-# pytest-homeassistant-custom-component (PHACC), which also pins the exact
-# Home Assistant version it was built against. CI pins a specific PHACC (and
-# thus HA) per job: the 2025.4 floor in eklundjon/ha-workflows (min-phacc), and
-# the latest in requirements_ha_latest.txt. This file leaves it unpinned, which
-# locally pulls the latest for a quick dev loop. Recent PHACC releases need
-# Python 3.14:
+# Home Assistant and pytest come from a separate install that pins them, one per
+# CI job: pytest-homeassistant for "HA latest" (requirements_ha_latest.txt) and
+# pytest-homeassistant-custom-component for the 2025.4 minimum (min-phacc in
+# eklundjon/ha-workflows). CI installs that first, then this file.
+#
+# Neither package may be listed here. pip would put an unpinned
+# pytest-homeassistant-custom-component on top of the latest job's install and
+# downgrade Home Assistant to 2026.10 without failing. An unpinned
+# pytest-homeassistant can't work in the minimum job: on its Python 3.13 pip
+# resolves it to an unrelated 2020 package of the same name.
+#
+# Local runs mirror the two jobs, each in its own venv:
 #
 #     uv venv --python 3.14 .venv-test
-#     uv pip install --python .venv-test/bin/python -r requirements_test.txt
+#     uv pip install --python .venv-test/bin/python -r requirements_ha_latest.txt -r requirements_test.txt
 #     .venv-test/bin/python -m pytest
+#
+#     uv venv --python 3.13 .venv-min
+#     uv pip install --python .venv-min/bin/python pytest-homeassistant-custom-component==0.13.236 -r requirements_test.txt
+#     .venv-min/bin/python -m pytest
 #
 # The integration has no runtime requirements of its own (aiohttp comes with
 # Home Assistant), so nothing here mirrors manifest.json.
-pytest-homeassistant-custom-component
 pytest-cov
 
 # Linter, pinned so local and CI agree (the lint job reads this line).

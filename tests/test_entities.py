@@ -11,10 +11,6 @@ from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    mock_restore_cache_with_extra_data,
-)
 
 from custom_components.grandstream_phone.const import (
     DOMAIN,
@@ -29,6 +25,10 @@ from custom_components.grandstream_phone.const import (
 
 from .conftest import UNIQUE_ID
 from .fake_phone import FakePhone, load_fixture
+from .ha_compat import (
+    MockConfigEntry,
+    mock_restore_cache_with_extra_data,
+)
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:

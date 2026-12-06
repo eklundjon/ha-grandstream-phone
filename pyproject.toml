@@ -5,6 +5,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # Make `custom_components.grandstream_phone` importable from the repo root.
 pythonpath = ["."]
+# pytest-homeassistant uses respx directly and asks for respx's own pytest
+# plugin to stay off.
+addopts = "-p no:respx"
 
 [tool.ruff]
 # Self-owned, deliberately lean rule set (we don't track HA core's config —

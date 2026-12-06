@@ -17,12 +17,13 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util.yaml import load_yaml_dict
-from pytest_homeassistant_custom_component.common import (
+
+from custom_components.grandstream_phone.sensor import SENSORS
+
+from .ha_compat import (
     MockConfigEntry,
     async_mock_service,
 )
-
-from custom_components.grandstream_phone.sensor import SENSORS
 
 BLUEPRINTS = Path(__file__).parent.parent / "blueprints" / "automation" / "grandstream_phone"
 
