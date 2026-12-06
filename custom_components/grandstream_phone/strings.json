@@ -120,6 +120,7 @@
               "answered": "Answered",
               "outgoing": "Outgoing",
               "missed": "Missed",
+              "rejected": "Declined",
               "ended": "Ended"
             }
           }
@@ -242,9 +243,6 @@
       },
       "led_missed_call": {
         "name": "Missed call LED"
-      },
-      "led_charging": {
-        "name": "Charging LED"
       },
       "led_charged": {
         "name": "Charged LED"

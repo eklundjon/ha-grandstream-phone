@@ -36,6 +36,7 @@
               "answered": "mdi:phone-in-talk",
               "outgoing": "mdi:phone-outgoing",
               "missed": "mdi:phone-missed",
+              "rejected": "mdi:phone-cancel",
               "ended": "mdi:phone-hangup"
             }
           }
@@ -150,9 +151,6 @@
       },
       "led_missed_call": {
         "default": "mdi:phone-missed"
-      },
-      "led_charging": {
-        "default": "mdi:battery-charging"
       },
       "led_charged": {
         "default": "mdi:battery"

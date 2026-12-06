@@ -35,6 +35,8 @@ PARALLEL_UPDATES = 1
 class GrandstreamSwitchDescription(SwitchEntityDescription):
     value_key: str
     account: int | None = None
+    # The handset stores it the other way round: "0" is on.
+    inverted: bool = False
 
 
 SWITCHES = (
@@ -82,6 +84,7 @@ SWITCHES = (
             value_key=key,
             entity_category=EntityCategory.CONFIG,
             entity_registry_enabled_default=False,
+            inverted=True,
         )
         for reason, key in LED_KEYS.items()
     ),
@@ -144,15 +147,19 @@ class GrandstreamSwitch(GrandstreamValueEntity, SwitchEntity):
     entity_description: GrandstreamSwitchDescription
 
     @property
+    def _on(self) -> str:
+        return "0" if self.entity_description.inverted else "1"
+
+    @property
     def is_on(self) -> bool | None:
         raw = self.raw_value
-        return None if raw not in ("0", "1") else raw == "1"
+        return None if raw not in ("0", "1") else raw == self._on
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._async_write("1")
+        await self._async_write(self._on)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._async_write("0")
+        await self._async_write("1" if self._on == "0" else "0")
 
 
 class GrandstreamPowerSaveSwitch(GrandstreamValueEntity, RestoreEntity, SwitchEntity):

@@ -59,9 +59,9 @@ One device per handset, with these entities:
 | Wi-Fi power save | switch | Disabled by default; see below |
 | Account 1 / 2 / 3 auto-answer | switch | Answers the account's calls without a key press. Disabled by default for accounts that aren't set up |
 | Auto-answer delay | number | 0–10 s, for every account with auto-answer on |
-| Incoming call, Missed call, Charging, Charged, Voicemail, Message LED | switch | Whether the notification LED lights for each. Disabled by default |
+| Incoming call, Missed call, Charged, Voicemail, Message LED | switch | Whether the notification LED lights for each. Disabled by default |
 | Call state | sensor | Idle / Ringing / Dialing / Connected / On hold |
-| Call | event | Incoming / Answered / Outgoing / Missed / Ended, with the other party's number and name. Needs [pushed events](#pushed-events) |
+| Call | event | Incoming / Answered / Outgoing / Missed / Declined / Ended, with the other party's number and name. Needs [pushed events](#pushed-events) |
 | Ringing | binary sensor | |
 | In use | binary sensor | On during a call, including on hold |
 | Unread voicemail | sensor | Account 1 |
