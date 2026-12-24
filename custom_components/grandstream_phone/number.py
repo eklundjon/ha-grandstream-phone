@@ -22,7 +22,7 @@ from .const import (
     KEY_SPEAKER_VOLUME,
 )
 from .coordinator import GrandstreamConfigEntry
-from .entity import GrandstreamValueEntity
+from .entity import GrandstreamValueEntity, has_setting
 
 # Writes go to one small device; one at a time.
 PARALLEL_UPDATES = 1
@@ -106,6 +106,7 @@ async def async_setup_entry(
     async_add_entities(
         GrandstreamNumber(coordinator, description, description.value_key)
         for description in NUMBERS
+        if has_setting(coordinator, description.value_key)
     )
 
 

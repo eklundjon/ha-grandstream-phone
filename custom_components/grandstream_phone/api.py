@@ -19,8 +19,8 @@ the handset's own web UI (firmware 1.0.3.35) and verified against a WP826:
   change, over-length values) while still answering "success", so every write
   is read back.
 * An expired session shows up as HTTP 401 on ``api-*`` endpoints but as a
-  ``{"status": "session-expired"}`` body on ``config_get``. Firmware 1.0.1.71
-  instead answers ``config_get`` as usual with every value empty, so each read
+  ``{"status": "session-expired"}`` body on ``config_get``. WP826 firmware
+  1.0.1.71 and the GRP2612P (1.0.13.122) instead answer ``config_get`` as usual with every value empty, so each read
   also asks for a setting that is never empty and checks it.
 * With the screen dark, Wi-Fi power save can stall the TLS handshake, so
   transport errors are retried once.
@@ -55,9 +55,9 @@ ROLE_USER = "user"
 
 _WRONG_PASSWORD = re.compile(r"^wrong(\d*)$")
 
-# Backlight timeout: a setting every WP826 firmware has and never leaves empty
-# (0 means "never"). Read with every config_get to spot a dead session.
-_SESSION_PROBE_KEY = "1413"
+# LCD brightness: a setting every model and firmware seen has and never leaves
+# empty. Read with every config_get to spot a dead session.
+_SESSION_PROBE_KEY = "334"
 
 
 class GrandstreamError(Exception):
@@ -119,10 +119,10 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _role_from(role_hash: str, sid: str) -> str | None:
-    """The handset reports the role only as sha256(role + sid)."""
+def _role_from(reported: str, sid: str) -> str | None:
+    """The WP826 reports the role as sha256(role + sid), the GRP2612P as is."""
     for role in (ROLE_ADMIN, ROLE_USER):
-        if _sha256(role + sid) == role_hash:
+        if reported in (role, _sha256(role + sid)):
             return role
     return None
 
@@ -471,7 +471,7 @@ def _is_session_expired(payload: Any) -> bool:
 
 
 def _is_blank_session(payload: Any) -> bool:
-    """A config_get answer from a dead session on 1.0.1.71: aliases, no values.
+    """A config_get answer from a dead session, as some firmware gives it: aliases, no values.
 
     Only the probe key decides. A handset without that setting answers it with
     an empty alias too, and is never mistaken for a dead session.

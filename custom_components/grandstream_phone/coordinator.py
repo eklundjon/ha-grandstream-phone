@@ -29,6 +29,7 @@ from .api import (
     LoginInfo,
     SessionTakenOver,
     WriteRejected,
+    async_get_model_info,
 )
 from .const import (
     CONF_SCAN_INTERVAL,
@@ -98,8 +99,10 @@ class GrandstreamData:
     values: dict[str, str] = field(default_factory=dict)
     line_status: list[dict[str, Any]] = field(default_factory=list)
     phone_status: str | None = None
+    # None on a model without Wi-Fi.
     wifi: dict[str, Any] | None = None
-    # None when the session's role can't read it (the `user` account).
+    # None when the session's role can't read it (the `user` account), or on a
+    # model without a battery.
     battery: dict[str, Any] | None = None
 
 
@@ -270,6 +273,9 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         self.slots_lock = asyncio.Lock()
         self.battery_event: BatteryEvent | None = None
         self.accounts: list[SipAccount] = []
+        # What the hardware has, as found at setup. A desk phone has neither.
+        self.has_wifi = True
+        self.has_battery = True
         self._polled_keys: tuple[str, ...] = POLLED_KEYS
         # (number, name, outgoing) of each call in progress, oldest first, for
         # their later events. More than one with call waiting.
@@ -286,11 +292,18 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         info = self.client.login_info
         return info is not None and info.role == ROLE_ADMIN
 
+    @property
+    def reads_battery(self) -> bool:
+        """Whether polls include the battery status, which only `admin` may read."""
+        return self.has_battery and self.is_admin
+
     async def _async_setup(self) -> None:
         """Log in once before the first poll, so a bad password fails setup."""
         try:
             await self.client.async_login()
             accounts = await self.client.async_get_accounts()
+            model = await async_get_model_info(async_get_session(self.hass), self.client.host)
+            battery_slots = await self.client.async_get_values(BATTERY_SLOTS)
         except (InvalidAuth, AccountLocked) as err:
             raise _auth_failed(err) from err
         except GrandstreamError as err:
@@ -299,6 +312,13 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                 translation_key="cannot_connect",
                 translation_placeholders={"error": str(err)},
             ) from err
+        defines = model.get("defines")
+        # The GRP2612P answers the Wi-Fi status request with "success" and no
+        # status, so go by the model definition instead.
+        self.has_wifi = not isinstance(defines, dict) or defines.get("support_wifi") is not False
+        # The model definition doesn't mention a battery. A handset with one has
+        # the battery event URLs, and `user` can see those too.
+        self.has_battery = bool(battery_slots)
         self.accounts = [
             SipAccount(int(a["id"]), bool(a.get("sip_id")))
             for a in accounts
@@ -344,10 +364,10 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             values = await self.client.async_get_values(self._polled_keys)
             line_status = await self.client.async_get_line_status()
             phone_status = await self.client.async_get_phone_status()
-            wifi = await self.client.async_get_wifi_status()
+            wifi = await self.client.async_get_wifi_status() if self.has_wifi else None
             # Admin-only. Asking as `user` costs a fresh login on every poll
             # before the handset's 401 is believed, so don't ask.
-            battery = await self.client.async_get_battery_status() if self.is_admin else None
+            battery = await self.client.async_get_battery_status() if self.reads_battery else None
         except (InvalidAuth, AccountLocked) as err:
             # Stop polling: retrying a rejected password walks the handset
             # into its lockout. The user re-enters credentials via reauth.

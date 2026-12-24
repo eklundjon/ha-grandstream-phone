@@ -65,7 +65,7 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: to_int((data.battery or {}).get("capacity")),
-        exists_fn=lambda coordinator: coordinator.is_admin,
+        exists_fn=lambda coordinator: coordinator.reads_battery,
         available_fn=lambda data: data.battery is not None,
     ),
     # The handset's own 0-4 bar scale.
@@ -75,6 +75,7 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: to_int((data.wifi or {}).get("signal")),
+        exists_fn=lambda coordinator: coordinator.has_wifi,
         available_fn=lambda data: data.wifi is not None,
     ),
 )

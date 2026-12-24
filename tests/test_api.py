@@ -146,16 +146,15 @@ async def test_get_values_logs_in_and_sends_sid_cookie() -> None:
     values = await _client(phone).async_get_values(["334", ":dnd", "sp_vol", "99999"])
     assert values == {"334": "60", ":dnd": "0", "sp_vol": "8"}
     get = phone.calls_to("/cgi-bin/config_get")[0]
-    # The backlight timeout (1413) rides along to spot a dead session; it's
-    # left out of the result unless asked for.
-    assert get.kwargs["params"] == {"pvalues": "334,:dnd,sp_vol,99999,1413"}
+    assert get.kwargs["params"] == {"pvalues": "334,:dnd,sp_vol,99999"}
     assert get.headers["Cookie"] == f"sid={phone.sid}"
 
 
-async def test_probe_key_is_not_sent_twice() -> None:
+async def test_probe_key_rides_along() -> None:
+    # The LCD brightness (334) spots a dead session; it's left out of the
+    # result unless asked for.
     phone = FakePhone()
-    # 0 means "never": a value, so the session isn't taken for dead.
-    assert await _client(phone).async_get_values(["1413", "334"]) == {"1413": "0", "334": "60"}
+    assert await _client(phone).async_get_values(["1413"]) == {"1413": "0"}
     assert phone.calls_to("/cgi-bin/config_get")[0].kwargs["params"] == {"pvalues": "1413,334"}
 
 
@@ -194,7 +193,10 @@ def test_blank_session_fixture_is_detected() -> None:
     assert _is_blank_session(kicked)
     assert not _is_blank_session(live)
     # A handset without the probe setting answers it with no alias: not dead.
-    assert not _is_blank_session({"configs": [{"alias": "", "pvalue": "1413", "value": ""}]})
+    assert not _is_blank_session({"configs": [{"alias": "", "pvalue": "334", "value": ""}]})
+    # The GRP2612P does the same, but keeps answering runtime values.
+    assert _is_blank_session(load_fixture("grp2612p_1.0.13.122/config_get_logged_out"))
+    assert not _is_blank_session(load_fixture("grp2612p_1.0.13.122/config_get"))
 
 
 def test_session_expired_fixture_matches_1_0_3_40() -> None:

@@ -1,0 +1,359 @@
+{
+  "configs": [
+    {
+      "alias": "energysaving.customized.backlight.brightness.idle",
+      "pvalue": "1002",
+      "value": "0"
+    },
+    {
+      "alias": "energysaving.customized.backlight.activetimeout",
+      "pvalue": "1003",
+      "value": "1"
+    },
+    {
+      "alias": "energysaving.customized.backlight.brightness.active",
+      "pvalue": "1006",
+      "value": "80"
+    },
+    {
+      "alias": "tr069.enable",
+      "pvalue": "1409",
+      "value": "1"
+    },
+    {
+      "alias": "",
+      "pvalue": "1413",
+      "value": ""
+    },
+    {
+      "alias": "audio.alwaysringspeaker",
+      "pvalue": "1439",
+      "value": "0"
+    },
+    {
+      "alias": "security.webaccessmode",
+      "pvalue": "1650",
+      "value": "0"
+    },
+    {
+      "alias": "",
+      "pvalue": "22171",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "22234",
+      "value": ""
+    },
+    {
+      "alias": "lcd.powersaving.timeout",
+      "pvalue": "22361",
+      "value": "0"
+    },
+    {
+      "alias": "security.webaccesscontrol",
+      "pvalue": "22374",
+      "value": "0"
+    },
+    {
+      "alias": "",
+      "pvalue": "22568",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "22570",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "22651",
+      "value": ""
+    },
+    {
+      "alias": "account.1.intercom.allowautoanswer",
+      "pvalue": "298",
+      "value": "1"
+    },
+    {
+      "alias": "remotecontrol.enable",
+      "pvalue": "32050",
+      "value": "1"
+    },
+    {
+      "alias": "remotecontrol.confirmwindow.enable",
+      "pvalue": "32051",
+      "value": "1"
+    },
+    {
+      "alias": "remotecontrol.allowlist",
+      "pvalue": "32052",
+      "value": ""
+    },
+    {
+      "alias": "lcd.backlight.brightness.active",
+      "pvalue": "334",
+      "value": "100"
+    },
+    {
+      "alias": "lcd.backlight.brightness.idle",
+      "pvalue": "335",
+      "value": "60"
+    },
+    {
+      "alias": "lcd.backlight.missedcall",
+      "pvalue": "351",
+      "value": "0"
+    },
+    {
+      "alias": "account.2.call.autoanswer",
+      "pvalue": "425",
+      "value": "0"
+    },
+    {
+      "alias": "account.2.intercom.allowautoanswer",
+      "pvalue": "438",
+      "value": "1"
+    },
+    {
+      "alias": "account.3.call.autoanswer",
+      "pvalue": "525",
+      "value": "0"
+    },
+    {
+      "alias": "account.3.intercom.allowautoanswer",
+      "pvalue": "538",
+      "value": "1"
+    },
+    {
+      "alias": "account.4.call.autoanswer",
+      "pvalue": "625",
+      "value": "0"
+    },
+    {
+      "alias": "account.4.intercom.allowautoanswer",
+      "pvalue": "638",
+      "value": "1"
+    },
+    {
+      "alias": "",
+      "pvalue": "82269",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82285",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82286",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82288",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82289",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82290",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82311",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82312",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82314",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "82315",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.onhook",
+      "pvalue": "8309",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.incomingcall",
+      "pvalue": "8310",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.outgoingcall",
+      "pvalue": "8311",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.missedcall",
+      "pvalue": "8312",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.establishedcall",
+      "pvalue": "8313",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.terminatedcall",
+      "pvalue": "8314",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "8315",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.opendnd",
+      "pvalue": "8316",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.closeddnd",
+      "pvalue": "8317",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.openforward",
+      "pvalue": "8318",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.closedforward",
+      "pvalue": "8319",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.blindtransfer",
+      "pvalue": "8320",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.attendedtransfer",
+      "pvalue": "8321",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.holdcall",
+      "pvalue": "8324",
+      "value": ""
+    },
+    {
+      "alias": "ons.actionurl.unholdcall",
+      "pvalue": "8325",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "8328",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "8329",
+      "value": ""
+    },
+    {
+      "alias": "audio.volume.ring",
+      "pvalue": "8352",
+      "value": "5"
+    },
+    {
+      "alias": "lcd.backlight.activetimeout",
+      "pvalue": "8356",
+      "value": "1"
+    },
+    {
+      "alias": "call.dnd.allowcalllist",
+      "pvalue": "8372",
+      "value": "0"
+    },
+    {
+      "alias": "call.dnd.enable",
+      "pvalue": "8446",
+      "value": "1"
+    },
+    {
+      "alias": "security.webaccess.user.enable",
+      "pvalue": "8469",
+      "value": "1"
+    },
+    {
+      "alias": "call.autoanswerdelay.value",
+      "pvalue": "8486",
+      "value": "0"
+    },
+    {
+      "alias": "account.1.call.autoanswer",
+      "pvalue": "90",
+      "value": "0"
+    },
+    {
+      "alias": "",
+      "pvalue": ":dnd",
+      "value": "0"
+    },
+    {
+      "alias": "",
+      "pvalue": ":unread_vm_1",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": ":unread_vm_2",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "AccountRegistered1",
+      "value": "0"
+    },
+    {
+      "alias": "",
+      "pvalue": "AccountRegistered2",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "AccountRegistered3",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "AccountRegistered4",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "P8400",
+      "value": ""
+    },
+    {
+      "alias": "",
+      "pvalue": "hn_vol",
+      "value": "5"
+    },
+    {
+      "alias": "",
+      "pvalue": "sp_vol",
+      "value": "5"
+    }
+  ]
+}

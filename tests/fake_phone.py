@@ -154,9 +154,36 @@ class FakePhone:
     # How config_get answers a dead session: "error" like 1.0.3.35 and 1.0.1.87,
     # "blank" like 1.0.1.71 (an ordinary answer with every value empty).
     dead_session: str = "error"
+    # Whole answers by path, for a model that answers differently. None is a 404.
+    answers: dict[str, Any] = field(default_factory=dict)
+    # Merged into the model definition's feature flags.
+    defines: dict[str, Any] = field(default_factory=dict)
+    # Report the role at login as is (GRP2612P) instead of hashed (WP826).
+    plain_role: bool = False
     calls: list[Call] = field(default_factory=list)
     sid: str | None = None
     logins: int = 0
+
+    def become_grp2612p(self) -> None:
+        """Answer like a GRP2612P desk phone, from its own captures."""
+        folder = "grp2612p_1.0.13.122"
+        definition = load_fixture(f"{folder}/model_define")
+        self.model = definition["model"]
+        self.defines = definition["defines"]
+        self.values = {
+            c["pvalue"]: c["value"]
+            for c in load_fixture(f"{folder}/config_get")["configs"]
+            if c["alias"] or c["value"]
+        }
+        self.accounts = load_fixture(f"{folder}/accounts")["body"]
+        self.line_fixture = f"{folder}/line_status_idle"
+        self.phone_fixture = f"{folder}/phone_status_unavailable"
+        self.answers = {
+            "/cgi-bin/api-wifi_status_get": load_fixture(f"{folder}/wifi_status"),
+            "/cgi-bin/api-get_battery_status": None,
+        }
+        self.plain_role = True
+        self.dead_session = "blank"
 
     def expire_session(self) -> None:
         self.sid = None
@@ -190,7 +217,13 @@ class FakePhone:
 
     def _answer(self, method: str, path: str, kwargs: dict[str, Any]) -> tuple[int, Any]:
         if path == "/json/configs/model.define.js":
-            return 200, json.dumps({**load_fixture("model_define"), "model": self.model})
+            definition = load_fixture("model_define")
+            defines = {**definition["defines"], **self.defines}
+            return 200, json.dumps({**definition, "model": self.model, "defines": defines})
+        if path in self.answers:
+            if self.answers[path] is None:
+                return 404, "<html><body<h1>Not Found</h1></body></html>"
+            return 200, self.answers[path]
 
         if path == "/cgi-bin/access":
             assert kwargs["data"] == {"access": sha256(USERNAME)}
@@ -258,7 +291,7 @@ class FakePhone:
         self.sid = f"{self.logins:064x}"
         body = dict(load_fixture(f"login_{self.role}")["body"])
         body["sid"] = self.sid
-        body["role"] = sha256(self.role + self.sid)
+        body["role"] = self.role if self.plain_role else sha256(self.role + self.sid)
         if self.mac:
             body["mac"] = self.mac
         return 200, {"response": "success", "body": body}

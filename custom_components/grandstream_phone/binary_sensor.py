@@ -74,7 +74,7 @@ BINARY_SENSORS = (
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=lambda data: (data.battery or {}).get("status") in ("Charging", "Full"),
         available_fn=lambda data: data.battery is not None,
-        exists_fn=lambda coordinator: coordinator.is_admin,
+        exists_fn=lambda coordinator: coordinator.reads_battery,
     ),
 )
 
@@ -121,7 +121,8 @@ async def async_setup_entry(
     async_remove_entities(
         hass, entry, "binary_sensor", (d for d in BINARY_SENSORS if not d.exists_fn(coordinator))
     )
-    entities.append(GrandstreamBatteryLow(coordinator, BATTERY_LOW))
+    if coordinator.has_battery:
+        entities.append(GrandstreamBatteryLow(coordinator, BATTERY_LOW))
     async_add_entities(entities)
 
 

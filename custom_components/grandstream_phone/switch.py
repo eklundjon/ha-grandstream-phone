@@ -26,7 +26,7 @@ from .const import (
     key_auto_answer,
 )
 from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator
-from .entity import GrandstreamValueEntity
+from .entity import GrandstreamValueEntity, has_setting
 
 PARALLEL_UPDATES = 1
 
@@ -136,8 +136,10 @@ async def async_setup_entry(
     entities: list[SwitchEntity] = [
         GrandstreamSwitch(coordinator, description, description.value_key)
         for description in (*SWITCHES, *account_switches(coordinator))
+        if has_setting(coordinator, description.value_key)
     ]
-    entities.append(GrandstreamPowerSaveSwitch(coordinator, POWER_SAVE, KEY_WIFI_POWER_SAVE))
+    if has_setting(coordinator, KEY_WIFI_POWER_SAVE):
+        entities.append(GrandstreamPowerSaveSwitch(coordinator, POWER_SAVE, KEY_WIFI_POWER_SAVE))
     async_add_entities(entities)
 
 
