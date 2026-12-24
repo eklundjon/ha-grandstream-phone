@@ -21,7 +21,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
-from .api import GrandstreamClient, GrandstreamError
+from .api import GrandstreamClient, GrandstreamError, WriteRejected
 from .const import DOMAIN
 from .coordinator import GrandstreamConfigEntry, async_get_session
 from .push import EVENT_SLOTS, UrlTooLong, async_claim, async_release, build_event_urls
@@ -35,6 +35,10 @@ def slots_in_use_issue_id(entry: GrandstreamConfigEntry) -> str:
 
 def no_url_issue_id(entry: GrandstreamConfigEntry) -> str:
     return f"no_url_{entry.entry_id}"
+
+
+def urls_refused_issue_id(entry: GrandstreamConfigEntry) -> str:
+    return f"urls_refused_{entry.entry_id}"
 
 
 def ensure_webhook_id(hass: HomeAssistant, entry: GrandstreamConfigEntry) -> str:
@@ -122,7 +126,22 @@ async def async_claim_slots(
     except GrandstreamError as err:
         _LOGGER.warning("Could not set %s's event URLs: %s", entry.title, err)
         coordinator.push.state = "error"
+        if isinstance(err, WriteRejected) and not coordinator.is_admin:
+            # The GRP2612P lets only `admin` change its event URLs.
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                urls_refused_issue_id(entry),
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="urls_refused",
+                translation_placeholders={
+                    "name": entry.title,
+                    "username": entry.data[CONF_USERNAME],
+                },
+            )
         return False
+    ir.async_delete_issue(hass, DOMAIN, urls_refused_issue_id(entry))
 
     coordinator.push.claimed = result.claimed
     coordinator.push.foreign = sorted(result.foreign)
@@ -166,7 +185,11 @@ async def async_release_slots(
             _LOGGER.info("Cleared %d event URLs from %s", len(cleared), entry.title)
     # Even if the handset was out of reach: the issues are about claiming its
     # slots, which this entry has stopped doing.
-    for issue_id in (slots_in_use_issue_id(entry), no_url_issue_id(entry)):
+    for issue_id in (
+        slots_in_use_issue_id(entry),
+        no_url_issue_id(entry),
+        urls_refused_issue_id(entry),
+    ):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 

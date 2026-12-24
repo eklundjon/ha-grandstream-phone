@@ -291,44 +291,45 @@ async def test_reconfigure_unreachable(
     assert result["errors"] == {"base": "cannot_connect"}
 
 
-async def test_reconfigure_asks_for_credentials_the_new_address_rejects(
+async def test_reconfigure_with_a_new_password(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
 ) -> None:
     entry.add_to_hass(hass)
     phone.password = "changed too"
     result = await entry.start_reconfigure_flow(hass)
+    # No password entered: the saved one is tried, and rejected.
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: "192.168.1.88"}
     )
-    assert result["step_id"] == "reconfigure_credentials"
-    assert result["errors"] == {"base": "invalid_auth_attempts"}
-    assert result["description_placeholders"]["host"] == "192.168.1.88"
-
-    result = await _credentials(hass, result["flow_id"], password="still wrong")
-    assert result["step_id"] == "reconfigure_credentials"
+    assert result["step_id"] == "reconfigure"
     assert result["errors"] == {"base": "invalid_auth_attempts"}
 
-    result = await _credentials(hass, result["flow_id"], password="changed too")
-    assert result["type"] is FlowResultType.ABORT
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.88", CONF_PASSWORD: "changed too"}
+    )
     assert result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_HOST] == "192.168.1.88"
     assert entry.data[CONF_PASSWORD] == "changed too"
 
 
-async def test_reconfigure_credentials_for_another_handset_aborts(
+async def test_reconfigure_switches_accounts(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
 ) -> None:
     entry.add_to_hass(hass)
-    phone.password = "changed too"
-    phone.mac = "00:0B:82:AA:BB:CC"
+    phone.username, phone.role, phone.password = "admin", "admin", "the admin one"
     result = await entry.start_reconfigure_flow(hass)
+    # The saved password is the other account's, so it isn't tried.
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_HOST: "192.168.1.88"}
+        result["flow_id"], {CONF_HOST: HOST, CONF_USERNAME: "admin"}
     )
-    result = await _credentials(hass, result["flow_id"], password="changed too")
-    assert result["reason"] == "wrong_device"
-    assert entry.data[CONF_HOST] == HOST
-    assert entry.data[CONF_PASSWORD] == PASSWORD
+    assert result["errors"] == {CONF_PASSWORD: "password_required"}
+    assert not phone.calls
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST, CONF_USERNAME: "admin", CONF_PASSWORD: "the admin one"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert (entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]) == ("admin", "the admin one")
 
 
 async def test_reconfigure_locked_account_stays_on_the_address_form(

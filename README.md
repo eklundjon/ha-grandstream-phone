@@ -19,7 +19,8 @@ This is an unofficial integration, not affiliated with or endorsed by Grandstrea
 - **Turn on the handset's web interface** if it's off: on the handset, Settings → Advanced → Security.
 - **Give Home Assistant the handset's `user` account, not `admin`.** In the handset's web interface (System Settings → Security), turn on user web access and set a user password.
   - On firmware 1.0.3.35, 1.0.3.40 and 1.0.1.71 the handset allows one web session per account, so if Home Assistant and you both log in as `admin`, each login kicks the other one out. (1.0.1.87 allows several sessions, but logging out of one ends the others, which has much the same effect.) When Home Assistant loses its session like that, it leaves the handset alone for 5 minutes before logging in again, so you get a window in the web interface; entities keep their last values meanwhile and pushed events still arrive. A change made from Home Assistant logs in straight away.
-  - `user` can do everything this integration needs except read the battery level, and it can't change the handset's security settings.
+  - On the WP826, `user` can do everything this integration needs except read the battery level, and it can't change the handset's security settings.
+  - The exception so far is the GRP2612P desk phone, which needs `admin`. There, `user` can't set the event URLs (so no [pushed events](#pushed-events)), ring volume, headset ringing or auto-answer. The phone answers "success" and ignores the change.
 - **Home Assistant 2025.4 or later.**
 - A DHCP reservation for each handset is a good idea. If a handset's address changes anyway, Home Assistant usually follows it (see [Setup](#setup)).
 
@@ -87,6 +88,7 @@ Some behavior worth knowing:
 The handset can request a URL whenever something happens: a call comes in, is answered or ends, DND changes, the battery runs low. Grandstream calls these Action URLs (in the handset's web interface under Maintenance → Outbound Notification). The integration points them at a Home Assistant webhook, so changes show up immediately instead of at the next poll.
 
 - **The handset has to reach Home Assistant** on your network, at Home Assistant's local URL (Settings → System → Network, or the address Home Assistant detects if that's unset). HTTP and HTTPS both work: the handset doesn't check Home Assistant's certificate, so a self-signed one is fine (tested on 1.0.3.40). If there's nothing usable, a Repairs notice says so and the handset is polled only.
+- **The account has to be allowed to set the URLs.** On the WP826 either one is; the GRP2612P only takes them from `admin`. If the handset refuses, a Repairs notice says so and the handset is polled only.
 - **It only takes empty URLs, or ones it set itself.** A URL that points somewhere else (another Home Assistant instance with the same handset, or something you set up by hand) is left alone, with a Repairs notice naming the events. The notice offers to take them over.
 - **It removes its URLs when you disable the device or the integration entry, or delete the entry**, so another instance can claim the handset. A restart or reload leaves them in place.
 - **What arrives:**
@@ -128,9 +130,11 @@ Home Assistant may find the handset by itself: look under **Discovered** in Sett
 
 Each handset is named after its model and its first SIP account's user ID, e.g. "WP826 10" for a handset whose extension is 10. That's only there to keep several handsets apart. Rename the device to whatever you like (e.g. "Kitchen phone") and let Home Assistant update the entity IDs to match.
 
-If the password changes, the integration makes one login attempt, stops polling, and asks you to re-authenticate. It doesn't retry on its own, because each retry would count toward the lockout. Re-authentication also lets you switch between `user` and `admin`.
+If the password changes, the integration makes one login attempt, stops polling, and asks you to re-authenticate. It doesn't retry on its own, because each retry would count toward the lockout.
 
-If the handset moves to a new address, Home Assistant updates the entry when it next sees the handset ask for one over DHCP. If it doesn't, use **Reconfigure** on the integration entry.
+To switch between `user` and `admin`, use **Reconfigure** on the integration entry and enter the other account's password.
+
+If the handset moves to a new address, Home Assistant updates the entry when it next sees the handset ask for one over DHCP. If it doesn't, change it under **Reconfigure** too; leave the password empty to keep the saved one.
 
 The polling interval (30 seconds by default, 10–300) is under **Configure** on the integration entry. With [pushed events](#pushed-events) working, polling mostly catches settings changed on the handset itself, so a longer interval costs little.
 

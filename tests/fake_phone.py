@@ -107,6 +107,8 @@ class FakePhone:
     """Handset state plus knobs for the failure modes under test."""
 
     role: str = "user"
+    # The web account that can log in.
+    username: str = USERNAME
     password: str = PASSWORD
     values: dict[str, str] = field(
         default_factory=lambda: {
@@ -140,6 +142,8 @@ class FakePhone:
     accounts: list[dict[str, Any]] = field(default_factory=lambda: load_fixture("accounts")["body"])
     # Keys whose writes the handset acknowledges but ignores.
     ignored_writes: set[str] = field(default_factory=set)
+    # The same, but only for a `user` session.
+    user_ignored_writes: set[str] = field(default_factory=set)
     # Paths only an admin session may use (401 otherwise).
     admin_only: set[str] = field(default_factory=lambda: {"/cgi-bin/api-get_battery_status"})
     # Exceptions to raise, in order, before answering any request.
@@ -182,6 +186,8 @@ class FakePhone:
             "/cgi-bin/api-wifi_status_get": load_fixture(f"{folder}/wifi_status"),
             "/cgi-bin/api-get_battery_status": None,
         }
+        # Acknowledged but ignored for `user`, as tried on the phone.
+        self.user_ignored_writes = {*EVENT_SLOT_KEYS, "8352", "1439", "90", "425", "525", "625"}
         self.plain_role = True
         self.dead_session = "blank"
 
@@ -226,7 +232,7 @@ class FakePhone:
             return 200, self.answers[path]
 
         if path == "/cgi-bin/access":
-            assert kwargs["data"] == {"access": sha256(USERNAME)}
+            assert kwargs["data"] == {"access": sha256(self.username)}
             return 200, load_fixture("access")
         if path == "/cgi-bin/dologin":
             return self._dologin(kwargs["data"])
@@ -262,7 +268,8 @@ class FakePhone:
                     return 200, load_fixture("config_get_session_expired")
                 return 401, "<html><body><h1>Unauthorized</h1></body></html>"
             for k, v in kwargs["json"]["pvalue"].items():
-                if k not in self.ignored_writes:
+                refused = self.user_ignored_writes if self.role == "user" else set()
+                if k not in self.ignored_writes | refused:
                     self.values[k] = v
             return 200, load_fixture("config_update_ok")
 
@@ -285,7 +292,7 @@ class FakePhone:
     def _dologin(self, form: dict[str, str]) -> tuple[int, Any]:
         if self.login_result != "success":
             return 200, load_fixture(self.login_result)
-        if form["username"] != USERNAME or form["password"] != sha256(self.password + NONCE):
+        if form["username"] != self.username or form["password"] != sha256(self.password + NONCE):
             return 200, load_fixture("login_wrong")
         self.logins += 1
         self.sid = f"{self.logins:064x}"

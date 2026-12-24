@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+
+from custom_components.grandstream_phone.const import DOMAIN
 
 from .conftest import UNIQUE_ID
-from .fake_phone import FakePhone
+from .fake_phone import HOST, FakePhone
 from .ha_compat import MockConfigEntry
 
 # Every entity it gets, by the key in its unique ID.
@@ -83,3 +87,33 @@ async def test_only_the_event_urls_it_has_are_claimed(
     await _setup(hass, entry)
     assert entry.runtime_data.push.state == "active"
     assert _claimed(phone) == {"8310", "8311", "8312", "8313", "8314", "8316", "8317"}
+
+
+async def test_refused_event_urls_point_to_the_admin_account(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    await _setup(hass, entry)
+    assert not _claimed(phone)
+    issue_id = f"urls_refused_{entry.entry_id}"
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None and not issue.is_fixable
+
+    # What the issue says to do.
+    phone.username, phone.role, phone.password = "admin", "admin", "the admin one"
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST, CONF_USERNAME: "admin", CONF_PASSWORD: "the admin one"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert len(_claimed(phone)) == 7
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_removing_the_entry_drops_the_refused_issue(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    await _setup(hass, entry)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"urls_refused_{entry.entry_id}") is None

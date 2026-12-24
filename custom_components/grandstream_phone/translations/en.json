@@ -14,7 +14,7 @@
       },
       "credentials": {
         "title": "Log in to the {model}",
-        "description": "Use the handset's `user` web account if you can: it can do everything this integration needs except read battery status, and it can't change security settings. Turn it on and set its password in the handset's web interface (System Settings → Security). The admin account also works.",
+        "description": "Use the handset's `user` web account if you can: it can do everything this integration needs except read battery status, and it can't change security settings. Turn it on and set its password in the handset's web interface (System Settings → Security). The admin account also works. Some models, like the GRP2612P, need `admin` for pushed events and a few settings, ring volume among them.",
         "data": {
           "username": "Username",
           "password": "Password"
@@ -41,22 +41,17 @@
         }
       },
       "reconfigure": {
-        "title": "Change the {model}'s address",
-        "description": "Enter the handset's new IP address or hostname. The saved credentials are reused.",
+        "title": "Reconfigure the {model}",
+        "description": "Change the handset's address, or the web account Home Assistant logs in with.",
         "data": {
-          "host": "Host"
-        }
-      },
-      "reconfigure_credentials": {
-        "title": "Log in to the {model} at its new address",
-        "description": "The handset at {host} rejected the saved credentials. Enter the ones it uses now.",
-        "data": {
+          "host": "Host",
           "username": "Username",
           "password": "Password"
         },
         "data_description": {
-          "username": "`user` or `admin`.",
-          "password": "The handset locks the account after 5 failed logins."
+          "host": "The handset's IP address or hostname.",
+          "username": "`user` or `admin`. These names are fixed by the handset.",
+          "password": "Leave empty to keep the saved one. To switch accounts, enter the other account's password. The handset locks the account after 5 failed logins."
         }
       }
     },
@@ -65,12 +60,13 @@
       "invalid_auth": "The handset rejected that username or password.",
       "invalid_auth_attempts": "The handset rejected that username or password. {attempts_left} attempts left before it locks the account.",
       "account_locked": "The handset has locked this account after too many failed logins. Try again in {minutes} minutes.",
-      "user_access_disabled": "Web access for the `user` account is turned off. Turn it on in the handset's web interface (System Settings → Security), or log in as `admin`."
+      "user_access_disabled": "Web access for the `user` account is turned off. Turn it on in the handset's web interface (System Settings → Security), or log in as `admin`.",
+      "password_required": "Enter this account's password. The saved one belongs to the other account."
     },
     "abort": {
       "already_configured": "This handset is already configured. Its address has been updated if it changed.",
       "reauth_successful": "Logged in again.",
-      "reconfigure_successful": "Address updated.",
+      "reconfigure_successful": "Handset updated.",
       "wrong_device": "That address belongs to a different handset.",
       "cannot_connect": "Found a Grandstream handset but couldn't reach its web interface. Turn it on (on the handset: Settings → Advanced → Security), then add the handset by its address."
     }
@@ -297,6 +293,10 @@
     "no_url": {
       "title": "{name}: no local URL for pushed events",
       "description": "The handset needs a local address to send events to, and Home Assistant doesn't have one it can use. Set a local network URL under Settings → System → Network. Until then, {name} is polled only."
+    },
+    "urls_refused": {
+      "title": "{name}: the handset refused its event URLs",
+      "description": "Home Assistant is logged in to {name} as `{username}`, and the handset didn't let that account set its event URLs. Some models only accept them from `admin`. Until they're set, {name} is polled only, so short calls can be missed and call events don't fire.\n\nTo fix it, open the integration entry, choose ⋮ → **Reconfigure**, and enter `admin` and its password."
     }
   }
 }

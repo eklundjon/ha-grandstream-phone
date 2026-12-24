@@ -51,11 +51,6 @@ from .coordinator import async_get_session
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
-# Login errors that new credentials could fix. A locked account isn't one:
-# every login fails until the lockout ends.
-_CREDENTIAL_ERRORS = {"invalid_auth", "invalid_auth_attempts", "user_access_disabled"}
-
-
 def _clean_host(value: str) -> str:
     """The host alone, from what was typed: a pasted URL's scheme and path go,
     and so do an IPv6 address's brackets (added back when building URLs)."""
@@ -221,77 +216,52 @@ class GrandstreamConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Point an existing handset at a new address."""
+        """Change an existing handset's address, or the account used to log in."""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         placeholders = {"model": entry.data.get(CONF_MODEL, "")}
+        host, username = entry.data[CONF_HOST], entry.data[CONF_USERNAME]
         if user_input is not None:
             host = _clean_host(user_input[CONF_HOST])
-            try:
-                model = str((await async_get_model_info(async_get_session(self.hass), host))["model"])
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
+            username = user_input[CONF_USERNAME].strip()
+            password = user_input.get(CONF_PASSWORD)
+            if not password and username == entry.data[CONF_USERNAME]:
+                password = entry.data[CONF_PASSWORD]
+            if not password:
+                # The saved password is another account's; trying it would only
+                # count toward this one's lockout.
+                errors[CONF_PASSWORD] = "password_required"
             else:
-                result = await self._async_try_login(
-                    host, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD], errors, placeholders
-                )
-                if result is not None:
-                    await self.async_set_unique_id(format_mac(result[0].mac))
-                    self._abort_if_unique_id_mismatch(reason="wrong_device")
-                    return self.async_update_reload_and_abort(
-                        entry, data_updates={CONF_HOST: host, CONF_MODEL: model}
-                    )
-                if errors.get("base") in _CREDENTIAL_ERRORS:
-                    # The saved credentials don't work there, and this form has
-                    # no password field: ask for them on the next one.
-                    self._host, self._model = host, model
-                    return self._show_reconfigure_credentials(
-                        entry.data[CONF_USERNAME], errors, placeholders
-                    )
+                try:
+                    model = str((await async_get_model_info(async_get_session(self.hass), host))["model"])
+                except CannotConnect:
+                    errors["base"] = "cannot_connect"
+                else:
+                    result = await self._async_try_login(host, username, password, errors, placeholders)
+                    if result is not None:
+                        await self.async_set_unique_id(format_mac(result[0].mac))
+                        self._abort_if_unique_id_mismatch(reason="wrong_device")
+                        return self.async_update_reload_and_abort(
+                            entry,
+                            data_updates={
+                                CONF_HOST: host,
+                                CONF_MODEL: model,
+                                CONF_USERNAME: username,
+                                CONF_PASSWORD: password,
+                            },
+                        )
         return self.async_show_form(
             step_id="reconfigure",
+            # After a failed attempt, keep what was just entered.
             data_schema=vol.Schema(
-                {vol.Required(CONF_HOST, default=entry.data[CONF_HOST]): str}
+                {
+                    vol.Required(CONF_HOST, default=host): str,
+                    vol.Required(CONF_USERNAME, default=username): str,
+                    vol.Optional(CONF_PASSWORD): _PASSWORD,
+                }
             ),
             errors=errors,
             description_placeholders=placeholders,
-        )
-
-    async def async_step_reconfigure_credentials(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """The new address rejected the saved credentials: log in with new ones."""
-        entry = self._get_reconfigure_entry()
-        errors: dict[str, str] = {}
-        placeholders = {"model": self._model}
-        if user_input is None:
-            return self._show_reconfigure_credentials(entry.data[CONF_USERNAME], errors, placeholders)
-        username = user_input[CONF_USERNAME].strip()
-        result = await self._async_try_login(
-            self._host, username, user_input[CONF_PASSWORD], errors, placeholders
-        )
-        if result is None:
-            return self._show_reconfigure_credentials(username, errors, placeholders)
-        await self.async_set_unique_id(format_mac(result[0].mac))
-        self._abort_if_unique_id_mismatch(reason="wrong_device")
-        return self.async_update_reload_and_abort(
-            entry,
-            data_updates={
-                CONF_HOST: self._host,
-                CONF_MODEL: self._model,
-                CONF_USERNAME: username,
-                CONF_PASSWORD: user_input[CONF_PASSWORD],
-            },
-        )
-
-    def _show_reconfigure_credentials(
-        self, username: str, errors: dict[str, str], placeholders: dict[str, str]
-    ) -> ConfigFlowResult:
-        return self.async_show_form(
-            step_id="reconfigure_credentials",
-            data_schema=_credentials_schema(username),
-            errors=errors,
-            description_placeholders={**placeholders, "host": self._host},
         )
 
     # ---- helpers ----------------------------------------------------------- #

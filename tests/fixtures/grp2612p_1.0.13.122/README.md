@@ -18,6 +18,6 @@ Differences from the WP826:
 - **A dead session gets an ordinary `config_get` answer**, with every setting empty, like the WP826 on 1.0.1.71. Runtime values such as `:dnd` are filled in even then. `config_get_logged_out.json` is that answer.
 - **No Wi-Fi and no battery.** `support_wifi` is false in `model_define.json`, and `api-wifi_status_get` answers "success" without a status (`wifi_status.json`). `api-get_battery_status` is a 404 for both accounts, and there are no battery event URL slots.
 - **Fewer settings.** The backlight timeout isn't P1413, and the keypad backlight, ring mode, notification sound, vibration, silent charging, LED and Wi-Fi power save settings are missing.
-- **`user` can change less.** The phone answers "success" and ignores the change when `user` writes an event URL, ring volume, headset ringing or auto-answer. `admin` can write all of them. Not visible in these files.
+- **`user` can change less.** The phone answers "success" and ignores the change when `user` writes an event URL, ring volume, headset ringing or auto-answer. `admin` can write all of them. Not visible in these files; `become_grp2612p()` in `fake_phone.py` reproduces it.
 - **DND events only come from the phone itself.** Turning DND on or off there sends one (once the change is accepted on screen); a remote `:dnd` write doesn't, though it does on the WP826.
 - `api-get_phone_status` answers `unavailable`: no account was registered.
