@@ -273,6 +273,7 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         self.slots_lock = asyncio.Lock()
         self.battery_event: BatteryEvent | None = None
         self.accounts: list[SipAccount] = []
+        self.model = ""
         # What the hardware has, as found at setup. A desk phone has neither.
         self.has_wifi = True
         self.has_battery = True
@@ -312,6 +313,7 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                 translation_key="cannot_connect",
                 translation_placeholders={"error": str(err)},
             ) from err
+        self.model = str(model["model"])
         defines = model.get("defines")
         # The GRP2612P answers the Wi-Fi status request with "success" and no
         # status, so go by the model definition instead.

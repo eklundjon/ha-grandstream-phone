@@ -170,7 +170,15 @@ class FakePhone:
 
     def become_grp2612p(self) -> None:
         """Answer like a GRP2612P desk phone, from its own captures."""
-        folder = "grp2612p_1.0.13.122"
+        self._become_desk_phone("grp2612p_1.0.13.122")
+        # Acknowledged but ignored for `user`, as tried on the phone.
+        self.user_ignored_writes = {*EVENT_SLOT_KEYS, "8352", "1439", "90", "425", "525", "625"}
+
+    def become_grp2602p(self) -> None:
+        """Answer like a GRP2602P desk phone, from its own captures."""
+        self._become_desk_phone("grp2602p_1.0.7.11")
+
+    def _become_desk_phone(self, folder: str) -> None:
         definition = load_fixture(f"{folder}/model_define")
         self.model = definition["model"]
         self.defines = definition["defines"]
@@ -186,8 +194,6 @@ class FakePhone:
             "/cgi-bin/api-wifi_status_get": load_fixture(f"{folder}/wifi_status"),
             "/cgi-bin/api-get_battery_status": None,
         }
-        # Acknowledged but ignored for `user`, as tried on the phone.
-        self.user_ignored_writes = {*EVENT_SLOT_KEYS, "8352", "1439", "90", "425", "525", "625"}
         self.plain_role = True
         self.dead_session = "blank"
 

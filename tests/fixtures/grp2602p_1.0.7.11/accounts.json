@@ -1,0 +1,37 @@
+{
+  "response": "success",
+  "body": [
+    {
+      "id": 1,
+      "sip_server": "",
+      "sip_id": "",
+      "name": "",
+      "auto_cfg": "",
+      "reg": 0
+    },
+    {
+      "id": 2,
+      "sip_server": "",
+      "sip_id": "",
+      "name": "",
+      "auto_cfg": "",
+      "reg": 0
+    },
+    {
+      "id": 3,
+      "sip_server": "",
+      "sip_id": "",
+      "name": "",
+      "auto_cfg": "",
+      "reg": 0
+    },
+    {
+      "id": 4,
+      "sip_server": "",
+      "sip_id": "",
+      "name": "",
+      "auto_cfg": "",
+      "reg": 0
+    }
+  ]
+}

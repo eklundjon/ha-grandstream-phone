@@ -45,7 +45,7 @@ One device per handset, with these entities:
 
 | Entity | Type | Notes |
 |---|---|---|
-| LCD brightness | number | 10–100 %, steps of 10 |
+| LCD brightness | number | 10–100 %, steps of 10. The GRP2602P has 8 levels, shown in steps of 12.5 %; there, 0 turns the screen off |
 | Ring volume | number | 0–10 |
 | Ringer | select | Off / On / On, without fade-in |
 | Speaker volume, Earpiece volume | number | 1–8 |

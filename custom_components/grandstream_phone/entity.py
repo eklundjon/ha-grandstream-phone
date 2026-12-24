@@ -37,11 +37,10 @@ def async_remove_entities(
 def has_setting(coordinator: GrandstreamCoordinator, key: str) -> bool:
     """Whether the handset has this setting, so its entity is worth creating.
 
-    Only P-numbered settings can be ruled out: the handset reports one it has
-    even when it's empty. A runtime value (``:dnd``) that's missing may just not
-    be known yet, so its entity is created and stays unavailable until it is.
+    A runtime value (``:dnd``) can't be ruled out: if it's missing, it may just
+    not be known yet, so its entity is created and stays unavailable until it is.
     """
-    return not key.isdigit() or key in coordinator.data.values
+    return key.startswith(":") or key in coordinator.data.values
 
 
 class GrandstreamEntity(CoordinatorEntity[GrandstreamCoordinator]):

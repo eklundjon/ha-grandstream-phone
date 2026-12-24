@@ -1,0 +1,11 @@
+{
+  "response": "success",
+  "body": {
+    "sid": "0123456789abcdef0123",
+    "role": "user",
+    "ver": "1.0.7.11",
+    "mac": "00:0b:82:12:34:56",
+    "defaultAuth": false,
+    "defaultLogin": false
+  }
+}
