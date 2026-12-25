@@ -148,7 +148,7 @@ async def test_untested_model_asks_first(hass: HomeAssistant, phone: FakePhone) 
     result = await _start(hass)
     result = await _credentials(hass, result["flow_id"])
     assert result["step_id"] == "unverified_model"
-    assert result["description_placeholders"]["verified"] == "WP826"
+    assert result["description_placeholders"]["verified"] == "GRP2602P, GRP2612P, WP826"
     assert "device_support" in result["description_placeholders"]["report_url"]
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})

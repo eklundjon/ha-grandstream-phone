@@ -17,7 +17,7 @@ MAX_SCAN_INTERVAL = 300
 
 # Models tested end to end, so the config flow doesn't ask for confirmation.
 # Add a model here only with a contributor's report (see README).
-VERIFIED_MODELS = frozenset({"WP826"})
+VERIFIED_MODELS = frozenset({"GRP2602P", "GRP2612P", "WP826"})
 
 # Models whose web API never gives the unread voicemail count, though the phone
 # shows it on screen (checked on 1.0.13.122 and 1.0.15.23 with a message waiting).
