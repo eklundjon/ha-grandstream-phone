@@ -31,8 +31,7 @@ EXPECTED = {
         "sip_registered_2", "sip_registered_3", "sip_registered_4",
     },
     "sensor": {
-        "call_state", "last_pushed_event", "unread_voicemail",
-        "unread_voicemail_2", "unread_voicemail_3", "unread_voicemail_4",
+        "call_state", "last_pushed_event",
     },
     "event": {"call"},
 }
@@ -124,6 +123,23 @@ async def test_only_the_entities_it_has(
     assert found == EXPECTED
     assert not phone.calls_to("/cgi-bin/api-wifi_status_get")
     assert not phone.calls_to("/cgi-bin/api-get_battery_status")
+
+
+async def test_voicemail_sensors_from_before_are_removed(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    # It never reports the count, so they'd be unavailable forever.
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for key in ("unread_voicemail", "unread_voicemail_2"):
+        registry.async_get_or_create("sensor", DOMAIN, f"{UNIQUE_ID}_{key}", config_entry=entry)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not [
+        item.entity_id
+        for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if "voicemail" in item.unique_id
+    ]
 
 
 async def test_expired_session_does_not_blank_the_settings(

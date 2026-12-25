@@ -19,6 +19,11 @@ MAX_SCAN_INTERVAL = 300
 # Add a model here only with a contributor's report (see README).
 VERIFIED_MODELS = frozenset({"WP826"})
 
+# Models whose web API never gives the unread voicemail count, though the phone
+# shows it on screen (checked on 1.0.13.122 and 1.0.15.23 with a message waiting).
+# Nothing in an answer says so: other models leave it empty until they know it.
+MODELS_WITHOUT_VOICEMAIL = frozenset({"GRP2612P"})
+
 # Setting keys, as the handset's config API names them: P-numbers without the
 # "P", runtime values with a leading colon. Verified on WP826 fw 1.0.3.35.
 KEY_LCD_BRIGHTNESS = "334"  # 10-100, steps of 10

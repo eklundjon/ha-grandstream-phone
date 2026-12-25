@@ -55,6 +55,7 @@ SENSORS = (
         translation_key="unread_voicemail",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: to_int(data.values.get(KEY_UNREAD_VOICEMAIL)),
+        exists_fn=lambda coordinator: coordinator.reports_voicemail,
         available_fn=lambda data: KEY_UNREAD_VOICEMAIL in data.values,
     ),
     # The handset only gives battery status to its admin account.
@@ -91,6 +92,7 @@ def account_sensors(coordinator: GrandstreamCoordinator) -> list[GrandstreamSens
             state_class=SensorStateClass.MEASUREMENT,
             entity_registry_enabled_default=account.configured,
             value_fn=lambda data, key=key: to_int(data.values.get(key)),
+            exists_fn=lambda coordinator: coordinator.reports_voicemail,
             available_fn=lambda data, key=key: key in data.values,
         )
         for account in coordinator.accounts
@@ -116,13 +118,14 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
+    descriptions = (*SENSORS, *account_sensors(coordinator))
     entities: list[SensorEntity] = [
         GrandstreamSensor(coordinator, description)
-        for description in (*SENSORS, *account_sensors(coordinator))
+        for description in descriptions
         if description.exists_fn(coordinator)
     ]
     async_remove_entities(
-        hass, entry, "sensor", (d for d in SENSORS if not d.exists_fn(coordinator))
+        hass, entry, "sensor", (d for d in descriptions if not d.exists_fn(coordinator))
     )
     entities.append(GrandstreamLastEventSensor(coordinator, LAST_EVENT))
     async_add_entities(entities)
