@@ -435,6 +435,38 @@ async def test_session_lost_after_idle_logs_in_again() -> None:
     assert phone.logins == 2
 
 
+@pytest.mark.parametrize(
+    ("last_ok", "died", "taken_over"),
+    [
+        (570, 600, False),  # polled every 30 s, as the GRP2612P expires it
+        (599, 602, False),
+        (601, 631, False),  # the poll at 10 minutes just made it
+        (540, 570, True),  # too young to have expired
+        (630, 660, True),  # outlived it, so this handset has no such lifetime
+    ],
+)
+async def test_session_ending_at_its_fixed_lifetime_is_not_a_takeover(
+    last_ok: float, died: float, taken_over: bool
+) -> None:
+    now = 1000.0
+    phone = FakePhone()
+    client = GrandstreamClient(
+        phone, HOST, USERNAME, PASSWORD, takeover_window=120, clock=lambda: now  # type: ignore[arg-type]
+    )
+    await client.async_get_values(["334"])
+    now = 1000.0 + last_ok
+    await client.async_get_values(["334"])
+    now = 1000.0 + died
+    phone.expire_session()
+    if taken_over:
+        with pytest.raises(SessionTakenOver):
+            await client.async_get_values(["334"])
+        assert phone.logins == 1
+    else:
+        assert await client.async_get_values(["334"]) == {"334": "60"}
+        assert phone.logins == 2
+
+
 async def test_no_takeover_window_always_logs_in_again() -> None:
     phone = FakePhone()
     client = _client(phone)

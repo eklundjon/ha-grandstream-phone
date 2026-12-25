@@ -29,6 +29,8 @@ the handset's own web UI (firmware 1.0.3.35) and verified against a WP826:
   ``takeover_window``, a session that dies that soon after a successful
   request raises ``SessionTakenOver`` instead of logging straight back in,
   which would end the other session in turn.
+* The GRP2612P (1.0.13.122) ends every session 10 minutes after login, however
+  busy it is. A session that dies at that age is taken as expired instead.
 """
 
 from __future__ import annotations
@@ -58,6 +60,11 @@ _WRONG_PASSWORD = re.compile(r"^wrong(\d*)$")
 # LCD brightness: a setting every model and firmware seen has and never leaves
 # empty. Read with every config_get to spot a dead session.
 _SESSION_PROBE_KEY = "334"
+
+# The GRP2612P's fixed session lifetime, in seconds, and how far off it an
+# expiry may look (request time, rounding).
+_SESSION_LIFETIME = 600
+_SESSION_LIFETIME_SLACK = 10
 
 
 class GrandstreamError(Exception):
@@ -191,6 +198,7 @@ class GrandstreamClient:
         # Looked up at call time, so a patched time.monotonic (tests) applies.
         self._clock = clock or (lambda: time.monotonic())
         self._last_ok: float | None = None
+        self._logged_in_at: float | None = None
 
     @property
     def host(self) -> str:
@@ -240,6 +248,7 @@ class GrandstreamClient:
         if not sid:
             raise CannotConnect("login succeeded without a session id")
         self._sid = sid
+        self._logged_in_at = self._clock()
         self._login_info = LoginInfo(
             mac=str(body.get("mac") or "").upper(),
             firmware=str(body.get("ver") or ""),
@@ -400,6 +409,20 @@ class GrandstreamClient:
             self._takeover_window is not None
             and self._last_ok is not None
             and self._clock() - self._last_ok < self._takeover_window
+            and not self._reached_lifetime()
+        )
+
+    def _reached_lifetime(self) -> bool:
+        """Whether the session turned 10 minutes old between its last good request and now.
+
+        Only that moment counts: on a handset without the fixed lifetime, an
+        older session that dies was still taken over.
+        """
+        if self._logged_in_at is None or self._last_ok is None:
+            return False
+        return (
+            self._last_ok - self._logged_in_at <= _SESSION_LIFETIME + _SESSION_LIFETIME_SLACK
+            and self._clock() - self._logged_in_at >= _SESSION_LIFETIME - _SESSION_LIFETIME_SLACK
         )
 
     async def _relogin(self, stale: str | None) -> None:
