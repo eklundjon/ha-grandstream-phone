@@ -9,15 +9,17 @@ from __future__ import annotations
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_track_state_change_event
 
 from custom_components.grandstream_phone.const import DOMAIN
 
 from .conftest import UNIQUE_ID
 from .fake_phone import HOST, FakePhone
 from .ha_compat import MockConfigEntry
+from .test_push_entities import _push
 
 # Every entity it gets, by the key in its unique ID.
 EXPECTED = {
@@ -50,6 +52,63 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize(
+    ("pushes", "fired"),
+    [
+        pytest.param(
+            [("incoming", "70", "Lab 1 Phone"), ("established", "70", "70"), ("terminated", "70", "70")],
+            [("incoming", "70", "Lab 1 Phone"), ("answered", "70", "Lab 1 Phone"), ("ended", "70", "Lab 1 Phone")],
+            id="answered",
+        ),
+        # Auto-answered: nothing says it came in.
+        pytest.param(
+            [("established", "20", "Office Phone"), ("terminated", "20", "20")],
+            [("answered", "20", "Office Phone"), ("ended", "20", "Office Phone")],
+            id="auto-answered",
+        ),
+        pytest.param(
+            [("outgoing", "70", "70"), ("established", "70", "70"), ("terminated", "70", "70")],
+            [("outgoing", "70", "70"), ("ended", "70", "70")],
+            id="outgoing",
+        ),
+        # In case it reports its own number once connected, as it may on hang-up.
+        pytest.param(
+            [("outgoing", "70", "70"), ("established", "80", "80")],
+            [("outgoing", "70", "70")],
+            id="outgoing, own number",
+        ),
+    ],
+)
+async def test_answered_comes_from_established(
+    hass: HomeAssistant,
+    hass_client_no_auth,
+    phone: FakePhone,
+    entry: MockConfigEntry,
+    pushes: list[tuple[str, str, str]],
+    fired: list[tuple[str, str, str]],
+) -> None:
+    # It has no event URL for an answered call.
+    hass.config.internal_url = "http://192.168.1.10:8123"
+    phone.role = "admin"
+    await _setup(hass, entry)
+    assert not entry.runtime_data.reports_answered
+    client = await hass_client_no_auth()
+    entity_id = er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{UNIQUE_ID}_call")
+    seen: list[tuple[str, str, str]] = []
+
+    @callback
+    def record(event: Event) -> None:
+        a = event.data["new_state"].attributes
+        seen.append((a["event_type"], a["number"], a["name"]))
+
+    async_track_state_change_event(hass, entity_id, record)
+    for event, number, name in pushes:
+        await _push(hass, client, entry, event, r=number, n=name)
+    assert seen == fired
+    if pushes[-1][0] == "terminated":
+        assert entry.runtime_data._calls == []
 
 
 @pytest.mark.parametrize("role", ["user", "admin"])

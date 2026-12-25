@@ -23,7 +23,7 @@ CALL_SLOTS = {
     "8310": "incoming",
     "8311": "outgoing",
     "8312": "missed",
-    "22171": "answered",
+    "22171": "answered",  # not on the GRP2612P
     "8313": "established",
     "8314": "terminated",
     "8315": "rejected",
@@ -38,6 +38,8 @@ BATTERY_SLOTS = {
     "22568": "battery_low",
     "22570": "battery_ok",
 }
+# Not on every desk phone; see GrandstreamCoordinator.reports_answered.
+ANSWERED_SLOT = "22171"
 EVENT_SLOTS = {**CALL_SLOTS, **STATE_SLOTS, **BATTERY_SLOTS}
 
 # Handset variables to request with each kind of event. Short keys keep URLs
