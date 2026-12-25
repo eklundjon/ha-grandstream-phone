@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from fnmatch import fnmatch
+from pathlib import Path
+
 import aiohttp
 import pytest
 from homeassistant import config_entries
@@ -10,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
+from custom_components import grandstream_phone
 from custom_components.grandstream_phone.config_flow import _clean_host
 from custom_components.grandstream_phone.const import CONF_MODEL, DOMAIN
 
@@ -163,6 +168,45 @@ async def test_untested_model_asks_first(hass: HomeAssistant, phone: FakePhone) 
 def _dhcp(ip: str = HOST) -> DhcpServiceInfo:
     # The fake handset's MAC, as DHCP discovery reports it.
     return DhcpServiceInfo(ip=ip, hostname="wp826", macaddress=UNIQUE_ID.replace(":", ""))
+
+
+@pytest.mark.parametrize(
+    ("hostname", "mac", "found"),
+    [
+        ("WP826", "EC74D7000001", True),
+        ("GRP2602P", "EC74D7000001", True),
+        ("GRP2612P", "144CFF000001", True),
+        # Another maker's device, and another kind of Grandstream one.
+        ("GRP2612P", "001122000001", False),
+        ("GXW4216", "EC74D7000001", False),
+    ],
+)
+def test_dhcp_matchers(hostname: str, mac: str, found: bool) -> None:
+    manifest = json.loads((Path(grandstream_phone.__file__).parent / "manifest.json").read_text())
+    # Home Assistant compares lowercase hostnames and uppercase MACs.
+    matched = any(
+        fnmatch(hostname.lower(), matcher["hostname"]) and fnmatch(mac, matcher["macaddress"])
+        for matcher in manifest["dhcp"]
+        if "hostname" in matcher
+    )
+    assert matched is found
+
+
+@pytest.mark.parametrize(("model", "role"), [("GRP2602P", "user"), ("GRP2612P", "admin")])
+async def test_dhcp_discovers_desk_phone(
+    hass: HomeAssistant, phone: FakePhone, model: str, role: str
+) -> None:
+    getattr(phone, f"become_{model.lower()}")()
+    phone.role = role
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_DHCP}, data=_dhcp()
+    )
+    assert result["step_id"] == "credentials"
+    assert result["description_placeholders"]["model"] == model
+    # A tested model, so no warning before it's added.
+    result = await _credentials(hass, result["flow_id"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_MODEL] == model
 
 
 async def test_dhcp_discovers_handset(hass: HomeAssistant, phone: FakePhone) -> None:
