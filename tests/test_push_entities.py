@@ -110,6 +110,18 @@ def test_apply_incoming_answer_hang_up() -> None:
     assert data.phone_status == "available"
 
 
+def test_apply_established_after_answered_is_the_same_call() -> None:
+    # Both arrive for a call answered on the handset. Without a poll in between
+    # (while backing off, say), the hang-up has to leave no line connected.
+    data = apply_push(_data("idle", "idle"), "incoming", CALLER)
+    data = apply_push(data, "answered", CALLER)
+    data = apply_push(data, "established", CALLER)
+    assert _states(data) == ["connected", "idle"]
+    data = apply_push(data, "terminated", CALLER)
+    assert _states(data) == ["idle", "idle"]
+    assert data.phone_status == "available"
+
+
 def test_apply_missed_and_idle() -> None:
     data = apply_push(_data("idle", "idle"), "incoming", CALLER)
     assert _states(apply_push(data, "missed", CALLER)) == ["idle", "idle"]

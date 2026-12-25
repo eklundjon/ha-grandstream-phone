@@ -214,7 +214,9 @@ def apply_push(data: GrandstreamData, event: str, params: Mapping[str, str]) -> 
             line.update(state="ringback", remotenumber=number)
         phone = "busy"
     elif event in ("answered", "established"):
-        line = first("ringing") or dialing() or first("idle")
+        # A call answered on the handset sends both: the second is the same line.
+        same = any(ln.get("state") == "connected" and ln.get("remotenumber") == number for ln in lines)
+        line = None if same else first("ringing") or dialing() or first("idle")
         if line is not None:
             line.update(state="connected", remotenumber=number or line.get("remotenumber", ""))
         phone = "busy"
