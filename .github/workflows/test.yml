@@ -12,7 +12,7 @@ on:
 
 jobs:
   test:
-    uses: eklundjon/ha-workflows/.github/workflows/test.yml@v1.1.0
+    uses: eklundjon/ha-workflows/.github/workflows/test.yml@8439a4dd0d9da29323fe7ff6d07ffa72362dd752
     with:
       # Coverage is ~99%; the floor sits a few points below so a trivial change
       # doesn't trip it. Ratchet it up rather than letting coverage drift down.
