@@ -34,17 +34,36 @@ This is an unofficial integration, not affiliated with or endorsed by Grandstrea
 | WP826 | 1.0.1.87 | Verified 2026-10-04 as `user`: every entity, setup, pushed events | [@eklundjon](https://github.com/eklundjon) |
 | WP826 | 1.0.1.71 | Verified 2026-11-22 as `user`: every entity, setup, pushed events. Needs this release or later: earlier ones stop polling after the handset's session ends, and report no level with battery events | [@eklundjon](https://github.com/eklundjon) |
 | GRP2602P | 1.0.7.74 | Verified 2026-12-24 as `user`: settings writes, pushed events (incoming, outgoing, declined and intercom calls, DND), voicemail count | [@eklundjon](https://github.com/eklundjon) |
+| GRP2602P | 1.0.7.11 | Verified 2026-12-24 as `user`: settings writes, pushed events (incoming, outgoing, declined and intercom calls, DND), voicemail count | [@eklundjon](https://github.com/eklundjon) |
 | GRP2612P | 1.0.15.23 | Verified 2026-12-24 as `admin`: settings writes (except DND and the speaker/earpiece volumes), pushed events (incoming, outgoing and intercom calls, DND). See [what it doesn't do](#known-limitations) | [@eklundjon](https://github.com/eklundjon) |
+| GRP2612P | 1.0.13.122 | Verified 2026-12-24 as `admin`: settings writes, pushed events (incoming, outgoing and intercom calls, DND). See [what it doesn't do](#known-limitations) | [@eklundjon](https://github.com/eklundjon) |
 
-Both desk phones also worked on the firmware they shipped with (1.0.7.11 and 1.0.13.122).
+### Phones that share firmware with a tested one
 
-Other WP8x6 handsets will **probably** work. They run the same web interface and API as the WP826, and the WP826's web interface carries settings for features it doesn't have, which suggests one firmware family underneath. Setup lets you add any model that answers like a WP826, with a warning if it isn't in the table above.
+Grandstream builds one firmware file for several models. These run the same file as a phone in the table above, so they'll **probably** work, but nobody has reported trying one yet:
 
-Other GRP26xx desk phones *might* work, since the two above speak the WP826's web API. That said, they differ from each other in what they report, so expect a few missing entities.
+| Firmware file | Tested on | Also runs on |
+|---|---|---|
+| `wp8x6fw.bin` | WP826 | WP816, WP836 |
+| `grp2600fw.bin` | GRP2602P | GRP2601, GRP2601P, GRP2602, GRP2602G, GRP2602W, GRP2603, GRP2603P, GRP2604, GRP2604P |
+| `grp26xxafw.bin` (1.0.15.x) | GRP2612P | GRP2610, GRP2610P, GRP2611G, GRP2612, GRP2612G, GRP2612W, GRP2613 |
+
+The integration treats them like the tested phone, except where the hardware differs (e.g. Wi-Fi on the "W" models). In particular:
+
+- Phones in the GRP2602P's row get its 8-level brightness control. Grandstream documents the same scale for the whole GRP260x series.
+- Phones in the GRP2612P's row probably need the `admin` account too, and probably share its [limitations](#known-limitations). Their voicemail sensors only turn up if the phone reports a count, which the GRP2612P never has.
+
+Setup lets you add any model that answers like a tested one. If that exact model hasn't been tested, it says so first, and names the tested phone with the same firmware if there is one.
+
+### Other phones
+
+- **GRP2613W, GRP2614, GRP2615, GRP2616, GRP2624, GRP2634, GRP2636, GRP2650, GRP2670** *might* work. On 1.0.15.x they run a sibling file (`grp26xxbfw.bin`) from the same release as the GRP2612P's; before that, they shared one file with it.
+- **Early GRP2612 to GRP2616 phones** (part number 962-NNNNN-1N on the label) can't go past 1.0.13.x. They *might* work too, since the GRP2612P was also tested on 1.0.13.122.
+- **GRP260x "L" models, GRP26xx "Pro" models and the WP856** have firmware of their own, so it's unclear.
 
 Probably *won't* work: Android-based models (e.g. the WP820) and older desk and DECT phones. As far as I know they have a different web API, but none have been tried.
 
-If you try a model or firmware that isn't listed, please [report how it went](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=device_support.yml), working or not, with a diagnostics download attached. That report is what moves a model into the table.
+If you try a model or firmware that isn't listed, please [report how it went](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=device_support.yml), working or not, with a diagnostics download attached. That report is what moves a model into the first table.
 
 ## What you get
 
@@ -52,7 +71,7 @@ One device per handset. These are all the entities; a phone only gets the ones i
 
 | Entity | Type | Notes |
 |---|---|---|
-| LCD brightness | number | 10–100 %, steps of 10. The GRP2602P has 8 levels, shown in steps of 12.5 %; there, 0 turns the screen off |
+| LCD brightness | number | 10–100 %, steps of 10. GRP260x phones have 8 levels, shown in steps of 12.5 %; there, 0 turns the screen off |
 | Ring volume | number | 0–10 |
 | Ringer | select | Off / On / On, without fade-in |
 | Speaker volume, Earpiece volume | number | 1–8 |
@@ -72,8 +91,8 @@ One device per handset. These are all the entities; a phone only gets the ones i
 | Call | event | Incoming / Answered / Outgoing / Missed / Declined / Ended, with the other party's number and name. Needs [pushed events](#pushed-events) |
 | Ringing | binary sensor | |
 | In use | binary sensor | On during a call, including on hold |
-| Unread voicemail | sensor | Account 1. Not on the GRP2612P |
-| Account 2 / 3 unread voicemail | sensor | Not on the GRP2612P. Disabled by default unless the account is set up on the handset |
+| Unread voicemail | sensor | Account 1. There from the start on phones with the WP826's or GRP2602P's firmware; on others, it's added the first time the phone reports a count (the GRP2612P never has) |
+| Account 2 / 3 unread voicemail | sensor | Added the same way, per account. Disabled by default unless the account is set up on the handset |
 | Wi-Fi signal | sensor | The handset's 0–4 bars (diagnostic) |
 | SIP registered | binary sensor | Account 1 (diagnostic) |
 | Account 2 / 3 SIP registered | binary sensor | Disabled by default unless the account is set up (diagnostic) |
