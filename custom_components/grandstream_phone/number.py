@@ -35,11 +35,11 @@ class GrandstreamNumberDescription(NumberEntityDescription):
     scale: float = 1
 
 
-# The GRP2602P's screen has levels 0 (off) to 8 instead of the 10-100 other
-# models use. Shown as percent all the same, so an automation can set handsets
-# of either kind alike. By name prefix: the other GRP2602 variants are untested,
-# but differ in Wi-Fi and power, not in the screen (as far as I know).
-EIGHT_LEVEL_MODELS = "GRP2602"
+# GRP260x screens have levels 0 (off) to 8 instead of the 10-100 other models
+# use. Shown as percent all the same, so an automation can set handsets of
+# either kind alike. Tried on a GRP2602P; Grandstream's administration guides
+# give the same range for the whole series, the Lite ("L") models included.
+EIGHT_LEVEL_MODELS = "GRP260"
 LCD_BRIGHTNESS_8 = GrandstreamNumberDescription(
     key="lcd_brightness",
     translation_key="lcd_brightness",

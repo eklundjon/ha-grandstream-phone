@@ -6,10 +6,14 @@ report call volumes (see fixtures/grp2602p_1.0.7.11/README.md).
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+
+from custom_components.grandstream_phone.number import LCD_BRIGHTNESS_8, numbers
 
 from .conftest import UNIQUE_ID
 from .fake_phone import EVENT_SLOT_KEYS, FakePhone
@@ -73,3 +77,11 @@ async def test_brightness_levels_as_percent(
     )
     assert phone.values["334"] == level
     assert hass.states.get(entity_id).state == shown
+
+
+@pytest.mark.parametrize(
+    ("model", "eight_levels"),
+    [("GRP2601", True), ("GRP2604P", True), ("GRP2602LP", True), ("GRP2612P", False), ("WP826", False)],
+)
+def test_the_whole_series_has_eight_levels(model: str, eight_levels: bool) -> None:
+    assert (LCD_BRIGHTNESS_8 in numbers(SimpleNamespace(model=model))) is eight_levels

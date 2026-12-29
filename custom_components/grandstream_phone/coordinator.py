@@ -36,7 +36,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     KEY_DND,
-    MODELS_WITHOUT_VOICEMAIL,
+    MODELS_WITH_VOICEMAIL,
     POLLED_KEYS,
     key_account_registered,
     key_auto_answer,
@@ -299,10 +299,12 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         info = self.client.login_info
         return info is not None and info.role == ROLE_ADMIN
 
-    @property
-    def reports_voicemail(self) -> bool:
-        """Whether the unread voicemail count can ever be known."""
-        return self.model not in MODELS_WITHOUT_VOICEMAIL
+    def reports_voicemail(self, key: str) -> bool:
+        """Whether the handset is known to report this unread voicemail count.
+
+        True for a model known to, or once there's a count to show.
+        """
+        return self.model in MODELS_WITH_VOICEMAIL or to_int(self.data.values.get(key)) is not None
 
     @property
     def reads_battery(self) -> bool:

@@ -19,10 +19,28 @@ MAX_SCAN_INTERVAL = 300
 # Add a model here only with a contributor's report (see README).
 VERIFIED_MODELS = frozenset({"GRP2602P", "GRP2612P", "WP826"})
 
-# Models whose web API never gives the unread voicemail count, though the phone
-# shows it on screen (checked on 1.0.13.122 and 1.0.15.23 with a message waiting).
-# Nothing in an answer says so: other models leave it empty until they know it.
-MODELS_WITHOUT_VOICEMAIL = frozenset({"GRP2612P"})
+# Untested models that run the same firmware file as a tested one, by the tested
+# one. From Grandstream's release notes (WP8x6 1.0.3.40, GRP260x 1.0.7.74 and
+# GRP26xx 1.0.15.23). The README has the same list.
+SAME_FIRMWARE = {
+    "GRP2602P": frozenset({
+        "GRP2601", "GRP2601P", "GRP2602", "GRP2602G", "GRP2602W",
+        "GRP2603", "GRP2603P", "GRP2604", "GRP2604P",
+    }),
+    "GRP2612P": frozenset({
+        "GRP2610", "GRP2610P", "GRP2611G", "GRP2612", "GRP2612G", "GRP2612W", "GRP2613",
+    }),
+    "WP826": frozenset({"WP816", "WP836"}),
+}
+
+# Models known to report the unread voicemail count: the tested ones that have,
+# and those with the same firmware. Others get the sensor once they report a
+# count. An empty answer doesn't settle it: a WP826 gives one too until it knows
+# the count, and a GRP2612P always has (1.0.13.122 and 1.0.15.23, with a message
+# waiting and shown on its screen).
+MODELS_WITH_VOICEMAIL = frozenset({"GRP2602P", "WP826"}).union(
+    SAME_FIRMWARE["GRP2602P"], SAME_FIRMWARE["WP826"]
+)
 
 # Setting keys, as the handset's config API names them: P-numbers without the
 # "P", runtime values with a leading colon. Verified on WP826 fw 1.0.3.35.

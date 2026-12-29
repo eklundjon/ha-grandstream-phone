@@ -28,6 +28,10 @@
         "title": "Untested model: {model}",
         "description": "This integration has only been tested on: {verified}. The {model} answered like a supported handset, so it will probably work, but some settings or status may be missing or wrong.\n\nIf you continue, please report how it goes, with a diagnostics download attached: {report_url}"
       },
+      "same_firmware": {
+        "title": "Untested model: {model}",
+        "description": "The {model} hasn't been tested, but it runs the same firmware as the {tested}, which has. It will probably work the same way, except where the hardware differs.\n\nIf you continue, please report how it goes, with a diagnostics download attached: {report_url}"
+      },
       "reauth_confirm": {
         "title": "Log in to the {model} again",
         "description": "The handset at {host} rejected the saved credentials. Polling has stopped so repeated attempts don't lock the account.",

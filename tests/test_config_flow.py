@@ -16,7 +16,12 @@ from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from custom_components import grandstream_phone
 from custom_components.grandstream_phone.config_flow import _clean_host
-from custom_components.grandstream_phone.const import CONF_MODEL, DOMAIN
+from custom_components.grandstream_phone.const import (
+    CONF_MODEL,
+    DOMAIN,
+    SAME_FIRMWARE,
+    VERIFIED_MODELS,
+)
 
 from .conftest import UNIQUE_ID
 from .fake_phone import HOST, PASSWORD, SOURCE_MODEL, USERNAME, FakePhone
@@ -149,7 +154,7 @@ async def test_same_handset_new_address_updates_entry(
 
 
 async def test_untested_model_asks_first(hass: HomeAssistant, phone: FakePhone) -> None:
-    phone.model = "WP836"
+    phone.model = "GRP2670"
     result = await _start(hass)
     result = await _credentials(hass, result["flow_id"])
     assert result["step_id"] == "unverified_model"
@@ -158,8 +163,33 @@ async def test_untested_model_asks_first(hass: HomeAssistant, phone: FakePhone) 
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "WP836 10"
-    assert result["data"][CONF_MODEL] == "WP836"
+    assert result["title"] == "GRP2670 10"
+    assert result["data"][CONF_MODEL] == "GRP2670"
+
+
+@pytest.mark.parametrize(
+    ("model", "tested"), [("WP836", "WP826"), ("GRP2604P", "GRP2602P"), ("GRP2612W", "GRP2612P")]
+)
+async def test_untested_model_with_tested_firmware(
+    hass: HomeAssistant, phone: FakePhone, model: str, tested: str
+) -> None:
+    phone.model = model
+    result = await _start(hass)
+    result = await _credentials(hass, result["flow_id"])
+    assert result["step_id"] == "same_firmware"
+    assert result["description_placeholders"]["tested"] == tested
+    assert "device_support" in result["description_placeholders"]["report_url"]
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_MODEL] == model
+
+
+def test_same_firmware_lists_only_untested_models() -> None:
+    assert set(SAME_FIRMWARE) <= VERIFIED_MODELS
+    listed = [model for models in SAME_FIRMWARE.values() for model in models]
+    assert len(listed) == len(set(listed))
+    assert not VERIFIED_MODELS & set(listed)
 
 
 # ---- DHCP discovery -------------------------------------------------------- #

@@ -44,6 +44,7 @@ from .const import (
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    SAME_FIRMWARE,
     VERIFIED_MODELS,
 )
 from .coordinator import async_get_session
@@ -149,6 +150,8 @@ class GrandstreamConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_MODEL: self._model,
                 }
                 if self._model not in VERIFIED_MODELS:
+                    if self._tested_relative() is not None:
+                        return await self.async_step_same_firmware()
                     return await self.async_step_unverified_model()
                 return self.async_create_entry(title=self._title, data=self._data)
         return self.async_show_form(
@@ -174,6 +177,25 @@ class GrandstreamConfigFlow(ConfigFlow, domain=DOMAIN):
                 "report_url": DEVICE_SUPPORT_URL,
             },
         )
+
+    async def async_step_same_firmware(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The model hasn't been tested, but one that runs the same firmware has."""
+        if user_input is not None:
+            return self.async_create_entry(title=self._title, data=self._data)
+        return self.async_show_form(
+            step_id="same_firmware",
+            description_placeholders={
+                "model": self._model,
+                "tested": self._tested_relative() or "",
+                "report_url": DEVICE_SUPPORT_URL,
+            },
+        )
+
+    def _tested_relative(self) -> str | None:
+        """The tested model that runs the same firmware as this one, if any."""
+        return next((t for t, others in SAME_FIRMWARE.items() if self._model in others), None)
 
     # ---- fix an existing handset ------------------------------------------ #
 

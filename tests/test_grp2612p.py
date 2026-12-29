@@ -8,7 +8,12 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
+from homeassistant.const import (
+    CONF_HOST,
+    CONF_PASSWORD,
+    CONF_USERNAME,
+    STATE_UNAVAILABLE,
+)
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -110,10 +115,15 @@ async def test_answered_comes_from_established(
         assert entry.runtime_data._calls == []
 
 
-@pytest.mark.parametrize("role", ["user", "admin"])
+@pytest.mark.parametrize(
+    ("role", "model"),
+    # The GRP2612W runs the same firmware (this one is a GRP2612P in all but name).
+    [("user", "GRP2612P"), ("admin", "GRP2612P"), ("admin", "GRP2612W")],
+)
 async def test_only_the_entities_it_has(
-    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, role: str
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, role: str, model: str
 ) -> None:
+    phone.model = model
     phone.role = role
     await _setup(hass, entry)
     assert entry.runtime_data.is_admin is (role == "admin")
@@ -125,21 +135,48 @@ async def test_only_the_entities_it_has(
     assert not phone.calls_to("/cgi-bin/api-get_battery_status")
 
 
-async def test_voicemail_sensors_from_before_are_removed(
+async def test_voicemail_sensor_appears_with_the_first_count(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
 ) -> None:
-    # It never reports the count, so they'd be unavailable forever.
-    entry.add_to_hass(hass)
+    # As if a later firmware reported it.
     registry = er.async_get(hass)
-    for key in ("unread_voicemail", "unread_voicemail_2"):
-        registry.async_get_or_create("sensor", DOMAIN, f"{UNIQUE_ID}_{key}", config_entry=entry)
-    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    def entity_id(key: str) -> str | None:
+        return registry.async_get_entity_id("sensor", DOMAIN, f"{UNIQUE_ID}_{key}")
+
+    await _setup(hass, entry)
+    assert entity_id("unread_voicemail") is None
+
+    for count in ("0", "2"):
+        phone.values[":unread_vm_1"] = count
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        assert hass.states.get(entity_id("unread_voicemail")).state == count
+    # Each account's sensor waits for its own count.
+    assert entity_id("unread_voicemail_2") is None
+
+    # Not known again after a restart: still there, but unavailable.
+    before = entity_id("unread_voicemail")
+    del phone.values[":unread_vm_1"]
+    assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert not [
-        item.entity_id
-        for item in er.async_entries_for_config_entry(registry, entry.entry_id)
-        if "voicemail" in item.unique_id
-    ]
+    assert entity_id("unread_voicemail") == before
+    assert hass.states.get(before).state == STATE_UNAVAILABLE
+
+    phone.values[":unread_vm_1"] = "1"
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert entity_id("unread_voicemail") == before
+    assert hass.states.get(before).state == "1"
+
+
+async def test_voicemail_sensor_from_the_start_if_there_is_a_count(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
+) -> None:
+    phone.values[":unread_vm_1"] = "3"
+    await _setup(hass, entry)
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{UNIQUE_ID}_unread_voicemail")
+    assert hass.states.get(entity_id).state == "3"
 
 
 async def test_expired_session_does_not_blank_the_settings(
