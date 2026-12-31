@@ -8,7 +8,7 @@
 
 <!-- ha-marketplace:exclude-end -->
 
-A Home Assistant integration for Grandstream Wi-Fi handsets (the WP8x6 line). It talks to each handset's own web API on your network, so there's no cloud and no PBX involvement. You get the handset's backlight, sound and do-not-disturb settings as controls, and its call state, voicemail count and Wi-Fi signal as sensors.
+A Home Assistant integration for Grandstream Wi-Fi handsets (the WP8x6 line) and at least two of its desk phones (the GRP2602P and GRP2612P). It talks to each handset's own web API on your network, so there's no cloud and no PBX involvement. You get the handset's backlight, sound and do-not-disturb settings as controls, and its call state, voicemail count and Wi-Fi signal as sensors.
 
 The original use case was dimming handsets at night, but anything an automation can do with a switch or a sensor works.
 
@@ -18,8 +18,10 @@ This is an unofficial integration, not affiliated with or endorsed by Grandstrea
 
 - **Turn on the handset's web interface** if it's off: on the handset, Settings → Advanced → Security.
 - **Give Home Assistant the handset's `user` account, not `admin`.** In the handset's web interface (System Settings → Security), turn on user web access and set a user password.
-  - On firmware 1.0.3.35, 1.0.3.40 and 1.0.1.71 the handset allows one web session per account, so if Home Assistant and you both log in as `admin`, each login kicks the other one out. (1.0.1.87 allows several sessions, but logging out of one ends the others, which has much the same effect.) When Home Assistant loses its session like that, it leaves the handset alone for 5 minutes before logging in again, so you get a window in the web interface; entities keep their last values meanwhile and pushed events still arrive. A change made from Home Assistant logs in straight away.
-  - `user` can do everything this integration needs except read the battery level, and it can't change the handset's security settings.
+  - On firmware 1.0.3.35, 1.0.3.40 and 1.0.1.71 the handset allows one web session per account, so if Home Assistant and you both log in as `admin`, each login kicks the other one out. (1.0.1.87 allows several sessions, but logging out of one ends the others, which has much the same effect.) The GRP2612P also allows one session per account. When Home Assistant loses its session like that, it leaves the handset alone for 5 minutes before logging in again, so you get a window in the web interface; entities keep their last values meanwhile and pushed events still arrive. A change made from Home Assistant logs in straight away.
+  - On the WP826, `user` can do everything this integration needs except read the battery level, and it can't change the handset's security settings.
+  - The exception so far is the GRP2612P desk phone, which needs `admin`. There, `user` can't set the event URLs (so no [pushed events](#pushed-events)), ring volume, headset ringing or auto-answer. The phone answers "success" and ignores the change.
+  - On the GRP2602P, `user` is enough.
 - **Home Assistant 2025.4 or later.**
 - A DHCP reservation for each handset is a good idea. If a handset's address changes anyway, Home Assistant usually follows it (see [Setup](#setup)).
 
@@ -31,20 +33,45 @@ This is an unofficial integration, not affiliated with or endorsed by Grandstrea
 | WP826 | 1.0.3.35 | Verified 2026-10-04: every entity, setup, re-authentication | [@eklundjon](https://github.com/eklundjon) |
 | WP826 | 1.0.1.87 | Verified 2026-10-04 as `user`: every entity, setup, pushed events | [@eklundjon](https://github.com/eklundjon) |
 | WP826 | 1.0.1.71 | Verified 2026-11-22 as `user`: every entity, setup, pushed events. Needs this release or later: earlier ones stop polling after the handset's session ends, and report no level with battery events | [@eklundjon](https://github.com/eklundjon) |
+| GRP2602P | 1.0.7.74 | Verified 2026-12-24 as `user`: settings writes, pushed events (incoming, outgoing, declined and intercom calls, DND), voicemail count | [@eklundjon](https://github.com/eklundjon) |
+| GRP2602P | 1.0.7.11 | Verified 2026-12-24 as `user`: settings writes, pushed events (incoming, outgoing, declined and intercom calls, DND), voicemail count | [@eklundjon](https://github.com/eklundjon) |
+| GRP2612P | 1.0.15.23 | Verified 2026-12-24 as `admin`: settings writes (except DND and the speaker/earpiece volumes), pushed events (incoming, outgoing and intercom calls, DND). See [what it doesn't do](#known-limitations) | [@eklundjon](https://github.com/eklundjon) |
+| GRP2612P | 1.0.13.122 | Verified 2026-12-24 as `admin`: settings writes, pushed events (incoming, outgoing and intercom calls, DND). See [what it doesn't do](#known-limitations) | [@eklundjon](https://github.com/eklundjon) |
 
-Other WP8x6 handsets will **probably** work. They run the same web interface and API as the WP826, and the WP826's web interface carries settings for features it doesn't have, which suggests one firmware family underneath. Setup lets you add any model that answers like a WP826, with a warning if it isn't in the table above.
+### Phones that share firmware with a tested one
+
+Grandstream builds one firmware file for several models. These run the same file as a phone in the table above, so they'll **probably** work, but nobody has reported trying one yet:
+
+| Firmware file | Tested on | Also runs on |
+|---|---|---|
+| `wp8x6fw.bin` | WP826 | WP816, WP836 |
+| `grp2600fw.bin` | GRP2602P | GRP2601, GRP2601P, GRP2602, GRP2602G, GRP2602W, GRP2603, GRP2603P, GRP2604, GRP2604P |
+| `grp26xxafw.bin` (1.0.15.x) | GRP2612P | GRP2610, GRP2610P, GRP2611G, GRP2612, GRP2612G, GRP2612W, GRP2613 |
+
+The integration treats them like the tested phone, except where the hardware differs (e.g. Wi-Fi on the "W" models). In particular:
+
+- Phones in the GRP2602P's row get its 8-level brightness control. Grandstream documents the same scale for the whole GRP260x series.
+- Phones in the GRP2612P's row probably need the `admin` account too, and probably share its [limitations](#known-limitations). Their voicemail sensors only turn up if the phone reports a count, which the GRP2612P never has.
+
+Setup lets you add any model that answers like a tested one. If that exact model hasn't been tested, it says so first, and names the tested phone with the same firmware if there is one.
+
+### Other phones
+
+- **GRP2613W, GRP2614, GRP2615, GRP2616, GRP2624, GRP2634, GRP2636, GRP2650, GRP2670** *might* work. On 1.0.15.x they run a sibling file (`grp26xxbfw.bin`) from the same release as the GRP2612P's; before that, they shared one file with it.
+- **Early GRP2612 to GRP2616 phones** (part number 962-NNNNN-1N on the label) can't go past 1.0.13.x. They *might* work too, since the GRP2612P was also tested on 1.0.13.122.
+- **GRP260x "L" models, GRP26xx "Pro" models and the WP856** have firmware of their own, so it's unclear.
 
 Probably *won't* work: Android-based models (e.g. the WP820) and older desk and DECT phones. As far as I know they have a different web API, but none have been tried.
 
-If you try a model or firmware that isn't listed, please [report how it went](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=device_support.yml), working or not, with a diagnostics download attached. That report is what moves a model into the table.
+If you try a model or firmware that isn't listed, please [report how it went](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=device_support.yml), working or not, with a diagnostics download attached. That report is what moves a model into the first table.
 
 ## What you get
 
-One device per handset, with these entities:
+One device per handset. These are all the entities; a phone only gets the ones it has settings for (e.g. a desk phone has no battery or Wi-Fi signal):
 
 | Entity | Type | Notes |
 |---|---|---|
-| LCD brightness | number | 10–100 %, steps of 10 |
+| LCD brightness | number | 10–100 %, steps of 10. GRP260x phones have 8 levels, shown in steps of 12.5 %; there, 0 turns the screen off |
 | Ring volume | number | 0–10 |
 | Ringer | select | Off / On / On, without fade-in |
 | Speaker volume, Earpiece volume | number | 1–8 |
@@ -64,8 +91,8 @@ One device per handset, with these entities:
 | Call | event | Incoming / Answered / Outgoing / Missed / Declined / Ended, with the other party's number and name. Needs [pushed events](#pushed-events) |
 | Ringing | binary sensor | |
 | In use | binary sensor | On during a call, including on hold |
-| Unread voicemail | sensor | Account 1 |
-| Account 2 / 3 unread voicemail | sensor | Disabled by default unless the account is set up on the handset |
+| Unread voicemail | sensor | Account 1. There from the start on phones with the WP826's or GRP2602P's firmware; on others, it's added the first time the phone reports a count (the GRP2612P never has) |
+| Account 2 / 3 unread voicemail | sensor | Added the same way, per account. Disabled by default unless the account is set up on the handset |
 | Wi-Fi signal | sensor | The handset's 0–4 bars (diagnostic) |
 | SIP registered | binary sensor | Account 1 (diagnostic) |
 | Account 2 / 3 SIP registered | binary sensor | Disabled by default unless the account is set up (diagnostic) |
@@ -87,6 +114,7 @@ Some behavior worth knowing:
 The handset can request a URL whenever something happens: a call comes in, is answered or ends, DND changes, the battery runs low. Grandstream calls these Action URLs (in the handset's web interface under Maintenance → Outbound Notification). The integration points them at a Home Assistant webhook, so changes show up immediately instead of at the next poll.
 
 - **The handset has to reach Home Assistant** on your network, at Home Assistant's local URL (Settings → System → Network, or the address Home Assistant detects if that's unset). HTTP and HTTPS both work: the handset doesn't check Home Assistant's certificate, so a self-signed one is fine (tested on 1.0.3.40). If there's nothing usable, a Repairs notice says so and the handset is polled only.
+- **The account has to be allowed to set the URLs.** On the WP826 either one is; the GRP2612P only takes them from `admin`. If the handset refuses, a Repairs notice says so and the handset is polled only.
 - **It only takes empty URLs, or ones it set itself.** A URL that points somewhere else (another Home Assistant instance with the same handset, or something you set up by hand) is left alone, with a Repairs notice naming the events. The notice offers to take them over.
 - **It removes its URLs when you disable the device or the integration entry, or delete the entry**, so another instance can claim the handset. A restart or reload leaves them in place.
 - **What arrives:**
@@ -128,9 +156,11 @@ Home Assistant may find the handset by itself: look under **Discovered** in Sett
 
 Each handset is named after its model and its first SIP account's user ID, e.g. "WP826 10" for a handset whose extension is 10. That's only there to keep several handsets apart. Rename the device to whatever you like (e.g. "Kitchen phone") and let Home Assistant update the entity IDs to match.
 
-If the password changes, the integration makes one login attempt, stops polling, and asks you to re-authenticate. It doesn't retry on its own, because each retry would count toward the lockout. Re-authentication also lets you switch between `user` and `admin`.
+If the password changes, the integration makes one login attempt, stops polling, and asks you to re-authenticate. It doesn't retry on its own, because each retry would count toward the lockout.
 
-If the handset moves to a new address, Home Assistant updates the entry when it next sees the handset ask for one over DHCP. If it doesn't, use **Reconfigure** on the integration entry.
+To switch between `user` and `admin`, use **Reconfigure** on the integration entry and enter the other account's password.
+
+If the handset moves to a new address, Home Assistant updates the entry when it next sees the handset ask for one over DHCP. If it doesn't, change it under **Reconfigure** too; leave the password empty to keep the saved one.
 
 The polling interval (30 seconds by default, 10–300) is under **Configure** on the integration entry. With [pushed events](#pushed-events) working, polling mostly catches settings changed on the handset itself, so a longer interval costs little.
 
@@ -227,6 +257,11 @@ Handsets have more than one SIP account (three on the WP826). If one is set up a
 - **One web session per account on most firmware.** Home Assistant and anyone logged in to the handset's web interface with the same account take turns, so give Home Assistant the `user` account (see [Before you start](#before-you-start)).
 - **No call control**, on purpose: no dialing, answering or hanging up.
 - **The battery level needs `admin`.** With `user` there's only battery low, which changes when the handset crosses its thresholds, so it can stay unknown for days after setup.
+- **The GRP2612P does less than the others.**
+  - It doesn't push anything when you decline a call, or when you hang up an outgoing call before it's answered. The call state catches up at the next poll (up to 30 seconds by default, or up to 5 minutes if Home Assistant is leaving the phone alone because someone else logged in), and the Call event never fires Declined or, for that outgoing call, Ended.
+  - It doesn't report an auto-answered call as incoming, so the Call event goes straight to Answered.
+  - On firmware 1.0.15.23 it ignores changes to DND, speaker volume and earpiece volume, whichever account you use, so changing them from Home Assistant gives an error. They worked on 1.0.13.122.
+  - Its unread voicemail count isn't in the web API, although the phone shows it on screen.
 - **Without pushed events, short changes go unseen.** A call that rings and stops between two polls never shows up, and the Call event entity stays silent.
 - **Neither side checks the other's certificate.** The integration doesn't verify the handset's (each is signed by Grandstream's private CA), and the handset doesn't verify Home Assistant's. HTTPS keeps the traffic private on your network, but doesn't prove who's at the other end; the webhook ID in each event URL is what keeps others from posting events (see [Pushed events](#pushed-events)).
 
@@ -236,7 +271,7 @@ Handsets have more than one SIP account (three on the WP826). If one is set up a
 - **Kicked out of the handset's web interface.** Home Assistant is logged in with the same account you are, and took the session back (it waits 5 minutes after losing it, or less if you change something from Home Assistant). See [Before you start](#before-you-start).
 - **Pushed events don't arrive** (states only change at the 30-second poll). Check Settings → Repairs first. Otherwise the handset probably can't reach Home Assistant: a firewall on the Home Assistant host blocking port 8123, or a local URL the handset can't resolve. The diagnostics download shows the push state and when the last event arrived.
 - **No Grandstream icon on the integration page.** It only shows up after a restart of Home Assistant. Clearing the browser cache isn't enough.
-- **An entity is unavailable on an untested model.** The handset doesn't report that setting, or reports it differently. A diagnostics download in a [device support report](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=device_support.yml) is enough to sort that out.
+- **An entity is missing or unavailable on an untested model.** A setting the handset doesn't have gets no entity. One that's there but unavailable isn't being reported at the moment, or is reported differently. A diagnostics download in a [device support report](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=device_support.yml) is enough to sort that out.
 
 To report a problem, open the integration's device page, use ⋮ → **Download diagnostics**, and attach the file to a [bug report](https://github.com/eklundjon/ha-grandstream-phone/issues/new?template=bug_report.yml). Diagnostics include the handset's model, firmware and settings, but not its address, credentials, MAC, Wi-Fi name or any caller details.
 

@@ -21,8 +21,8 @@ from .const import (
     KEY_RING_VOLUME,
     KEY_SPEAKER_VOLUME,
 )
-from .coordinator import GrandstreamConfigEntry
-from .entity import GrandstreamValueEntity
+from .coordinator import GrandstreamConfigEntry, GrandstreamCoordinator
+from .entity import GrandstreamValueEntity, has_setting
 
 # Writes go to one small device; one at a time.
 PARALLEL_UPDATES = 1
@@ -31,7 +31,27 @@ PARALLEL_UPDATES = 1
 @dataclass(frozen=True, kw_only=True)
 class GrandstreamNumberDescription(NumberEntityDescription):
     value_key: str
+    # What one of the handset's own units is in the entity's.
+    scale: float = 1
 
+
+# GRP260x screens have levels 0 (off) to 8 instead of the 10-100 other models
+# use. Shown as percent all the same, so an automation can set handsets of
+# either kind alike. Tried on a GRP2602P; Grandstream's administration guides
+# give the same range for the whole series, the Lite ("L") models included.
+EIGHT_LEVEL_MODELS = "GRP260"
+LCD_BRIGHTNESS_8 = GrandstreamNumberDescription(
+    key="lcd_brightness",
+    translation_key="lcd_brightness",
+    value_key=KEY_LCD_BRIGHTNESS,
+    native_min_value=0,
+    native_max_value=100,
+    native_step=12.5,
+    scale=12.5,
+    native_unit_of_measurement=PERCENTAGE,
+    mode=NumberMode.SLIDER,
+    entity_category=EntityCategory.CONFIG,
+)
 
 NUMBERS = (
     # The handset's own UI offers 10-100 in steps of 10. Verified on WP826:
@@ -97,6 +117,13 @@ NUMBERS = (
 )
 
 
+def numbers(coordinator: GrandstreamCoordinator) -> list[GrandstreamNumberDescription]:
+    """The number entities, with the brightness scale this model uses."""
+    if not coordinator.model.startswith(EIGHT_LEVEL_MODELS):
+        return list(NUMBERS)
+    return [LCD_BRIGHTNESS_8 if d.key == LCD_BRIGHTNESS_8.key else d for d in NUMBERS]
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: GrandstreamConfigEntry,
@@ -105,7 +132,8 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     async_add_entities(
         GrandstreamNumber(coordinator, description, description.value_key)
-        for description in NUMBERS
+        for description in numbers(coordinator)
+        if has_setting(coordinator, description.value_key)
     )
 
 
@@ -117,7 +145,7 @@ class GrandstreamNumber(GrandstreamValueEntity, NumberEntity):
     @property
     def native_value(self) -> float | None:
         try:
-            return float(self.raw_value)  # type: ignore[arg-type]
+            return float(self.raw_value) * self.entity_description.scale  # type: ignore[arg-type]
         except (TypeError, ValueError):
             return None
 
@@ -126,4 +154,5 @@ class GrandstreamNumber(GrandstreamValueEntity, NumberEntity):
         # ask for 25 % brightness, which the handset's 10 % steps don't have.
         low, step = self.native_min_value, self.native_step or 1
         steps = int((value - low) / step + 0.5)
-        await self._async_write(str(int(low + steps * step)))
+        raw = (low + steps * step) / self.entity_description.scale
+        await self._async_write(str(int(raw)))

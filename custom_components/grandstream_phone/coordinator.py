@@ -29,18 +29,20 @@ from .api import (
     LoginInfo,
     SessionTakenOver,
     WriteRejected,
+    async_get_model_info,
 )
 from .const import (
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     KEY_DND,
+    MODELS_WITH_VOICEMAIL,
     POLLED_KEYS,
     key_account_registered,
     key_auto_answer,
     key_unread_voicemail,
 )
-from .push import BATTERY_SLOTS, EVENT_SLOTS
+from .push import ANSWERED_SLOT, BATTERY_SLOTS, EVENT_SLOTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,8 +100,10 @@ class GrandstreamData:
     values: dict[str, str] = field(default_factory=dict)
     line_status: list[dict[str, Any]] = field(default_factory=list)
     phone_status: str | None = None
+    # None on a model without Wi-Fi.
     wifi: dict[str, Any] | None = None
-    # None when the session's role can't read it (the `user` account).
+    # None when the session's role can't read it (the `user` account), or on a
+    # model without a battery.
     battery: dict[str, Any] | None = None
 
 
@@ -210,7 +214,9 @@ def apply_push(data: GrandstreamData, event: str, params: Mapping[str, str]) -> 
             line.update(state="ringback", remotenumber=number)
         phone = "busy"
     elif event in ("answered", "established"):
-        line = first("ringing") or dialing() or first("idle")
+        # A call answered on the handset sends both: the second is the same line.
+        same = any(ln.get("state") == "connected" and ln.get("remotenumber") == number for ln in lines)
+        line = None if same else first("ringing") or dialing() or first("idle")
         if line is not None:
             line.update(state="connected", remotenumber=number or line.get("remotenumber", ""))
         phone = "busy"
@@ -270,6 +276,13 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         self.slots_lock = asyncio.Lock()
         self.battery_event: BatteryEvent | None = None
         self.accounts: list[SipAccount] = []
+        self.model = ""
+        # What the hardware has, as found at setup. A desk phone has neither.
+        self.has_wifi = True
+        self.has_battery = True
+        # Whether it pushes `answered`. The GRP2612P has no URL for that, only
+        # `established`, which it sends for calls either way.
+        self.reports_answered = True
         self._polled_keys: tuple[str, ...] = POLLED_KEYS
         # (number, name, outgoing) of each call in progress, oldest first, for
         # their later events. More than one with call waiting.
@@ -286,11 +299,25 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         info = self.client.login_info
         return info is not None and info.role == ROLE_ADMIN
 
+    def reports_voicemail(self, key: str) -> bool:
+        """Whether the handset is known to report this unread voicemail count.
+
+        True for a model known to, or once there's a count to show.
+        """
+        return self.model in MODELS_WITH_VOICEMAIL or to_int(self.data.values.get(key)) is not None
+
+    @property
+    def reads_battery(self) -> bool:
+        """Whether polls include the battery status, which only `admin` may read."""
+        return self.has_battery and self.is_admin
+
     async def _async_setup(self) -> None:
         """Log in once before the first poll, so a bad password fails setup."""
         try:
             await self.client.async_login()
             accounts = await self.client.async_get_accounts()
+            model = await async_get_model_info(async_get_session(self.hass), self.client.host)
+            slots = await self.client.async_get_values((*BATTERY_SLOTS, ANSWERED_SLOT))
         except (InvalidAuth, AccountLocked) as err:
             raise _auth_failed(err) from err
         except GrandstreamError as err:
@@ -299,6 +326,15 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                 translation_key="cannot_connect",
                 translation_placeholders={"error": str(err)},
             ) from err
+        self.model = str(model["model"])
+        defines = model.get("defines")
+        # The GRP2612P answers the Wi-Fi status request with "success" and no
+        # status, so go by the model definition instead.
+        self.has_wifi = not isinstance(defines, dict) or defines.get("support_wifi") is not False
+        # The model definition doesn't mention a battery. A handset with one has
+        # the battery event URLs, and `user` can see those too.
+        self.has_battery = any(slot in slots for slot in BATTERY_SLOTS)
+        self.reports_answered = ANSWERED_SLOT in slots
         self.accounts = [
             SipAccount(int(a["id"]), bool(a.get("sip_id")))
             for a in accounts
@@ -344,10 +380,10 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             values = await self.client.async_get_values(self._polled_keys)
             line_status = await self.client.async_get_line_status()
             phone_status = await self.client.async_get_phone_status()
-            wifi = await self.client.async_get_wifi_status()
+            wifi = await self.client.async_get_wifi_status() if self.has_wifi else None
             # Admin-only. Asking as `user` costs a fresh login on every poll
             # before the handset's 401 is believed, so don't ask.
-            battery = await self.client.async_get_battery_status() if self.is_admin else None
+            battery = await self.client.async_get_battery_status() if self.reads_battery else None
         except (InvalidAuth, AccountLocked) as err:
             # Stop polling: retrying a rejected password walks the handset
             # into its lockout. The user re-enters credentials via reauth.
@@ -446,6 +482,13 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
             self._last_call_push = (*key, now)
 
         calls: list[tuple[str, dict[str, str]]] = []
+        if event == "established" and not self.reports_answered and self._is_incoming(params):
+            attributes = self._call_attributes("answered", params)
+            calls.append((CALL_EVENT_TYPES["answered"], attributes))
+            number, name = attributes["number"], attributes["name"]
+            if all(call[0] != number for call in self._calls):
+                # Auto-answered. Keep the name for the hang-up, which may not have it.
+                self._calls = [*self._calls[-(MAX_CALLS - 1) :], (number, name, False)]
         if event == "idle":
             # An outgoing call hung up before it was answered ends with idle
             # alone, no terminated. A terminated would have cleared the call.
@@ -482,6 +525,19 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         if event in EVENT_SLOTS.values():
             # Confirm with what the handset reports, rather than wait for the poll.
             self.config_entry.async_create_task(self.hass, self.async_request_refresh())
+
+    def _is_incoming(self, params: Mapping[str, str]) -> bool:
+        """Whether a call just established came in, rather than went out.
+
+        An auto-answered call on the GRP2612P has no `incoming` before it, so a
+        number that matches no call in progress is one of those, unless an
+        outgoing call is waiting to be answered.
+        """
+        number = params.get("r", "")
+        call = next((c for c in reversed(self._calls) if c[0] == number), None)
+        if call is not None:
+            return not call[2]
+        return not any(outgoing for _, _, outgoing in self._calls)
 
     def _call_attributes(self, event: str, params: Mapping[str, str]) -> dict[str, str]:
         """The other party's details for a call event.

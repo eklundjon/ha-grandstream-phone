@@ -14,7 +14,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import KEY_UNREAD_VOICEMAIL, key_unread_voicemail
@@ -35,6 +35,8 @@ class GrandstreamSensorDescription(SensorEntityDescription):
     value_fn: Callable[[GrandstreamData], Any]
     # Whether the handset (or the session's role) provides this at all.
     exists_fn: Callable[[GrandstreamCoordinator], bool] = lambda _: True
+    # Whether exists_fn can turn true after setup; checked again on every update.
+    may_appear_later: bool = False
     available_fn: Callable[[GrandstreamData], bool] = lambda _: True
     # SIP account number, for per-account entities beyond account 1.
     account: int | None = None
@@ -55,6 +57,8 @@ SENSORS = (
         translation_key="unread_voicemail",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: to_int(data.values.get(KEY_UNREAD_VOICEMAIL)),
+        exists_fn=lambda coordinator: coordinator.reports_voicemail(KEY_UNREAD_VOICEMAIL),
+        may_appear_later=True,
         available_fn=lambda data: KEY_UNREAD_VOICEMAIL in data.values,
     ),
     # The handset only gives battery status to its admin account.
@@ -65,7 +69,7 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: to_int((data.battery or {}).get("capacity")),
-        exists_fn=lambda coordinator: coordinator.is_admin,
+        exists_fn=lambda coordinator: coordinator.reads_battery,
         available_fn=lambda data: data.battery is not None,
     ),
     # The handset's own 0-4 bar scale.
@@ -75,6 +79,7 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: to_int((data.wifi or {}).get("signal")),
+        exists_fn=lambda coordinator: coordinator.has_wifi,
         available_fn=lambda data: data.wifi is not None,
     ),
 )
@@ -90,6 +95,8 @@ def account_sensors(coordinator: GrandstreamCoordinator) -> list[GrandstreamSens
             state_class=SensorStateClass.MEASUREMENT,
             entity_registry_enabled_default=account.configured,
             value_fn=lambda data, key=key: to_int(data.values.get(key)),
+            exists_fn=lambda coordinator, key=key: coordinator.reports_voicemail(key),
+            may_appear_later=True,
             available_fn=lambda data, key=key: key in data.values,
         )
         for account in coordinator.accounts
@@ -115,16 +122,33 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
+    descriptions = (*SENSORS, *account_sensors(coordinator))
     entities: list[SensorEntity] = [
         GrandstreamSensor(coordinator, description)
-        for description in (*SENSORS, *account_sensors(coordinator))
+        for description in descriptions
         if description.exists_fn(coordinator)
     ]
     async_remove_entities(
-        hass, entry, "sensor", (d for d in SENSORS if not d.exists_fn(coordinator))
+        hass,
+        entry,
+        "sensor",
+        (d for d in descriptions if not d.exists_fn(coordinator) and not d.may_appear_later),
     )
     entities.append(GrandstreamLastEventSensor(coordinator, LAST_EVENT))
     async_add_entities(entities)
+
+    # One that turned up before a restart stays in the registry, unavailable
+    # until the handset reports its value again.
+    pending = [d for d in descriptions if d.may_appear_later and not d.exists_fn(coordinator)]
+
+    @callback
+    def add_new_sensors() -> None:
+        if found := [d for d in pending if d.exists_fn(coordinator)]:
+            pending[:] = [d for d in pending if d not in found]
+            async_add_entities(GrandstreamSensor(coordinator, d) for d in found)
+
+    if pending:
+        entry.async_on_unload(coordinator.async_add_listener(add_new_sensors))
 
 
 class GrandstreamSensor(GrandstreamEntity, SensorEntity):

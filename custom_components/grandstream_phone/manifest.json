@@ -29,6 +29,22 @@
     {
       "hostname": "wp8*",
       "macaddress": "EC74D7*"
+    },
+    {
+      "hostname": "grp26*",
+      "macaddress": "000B82*"
+    },
+    {
+      "hostname": "grp26*",
+      "macaddress": "144CFF*"
+    },
+    {
+      "hostname": "grp26*",
+      "macaddress": "C074AD*"
+    },
+    {
+      "hostname": "grp26*",
+      "macaddress": "EC74D7*"
     }
   ],
   "documentation": "https://github.com/eklundjon/ha-grandstream-phone",

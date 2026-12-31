@@ -146,16 +146,15 @@ async def test_get_values_logs_in_and_sends_sid_cookie() -> None:
     values = await _client(phone).async_get_values(["334", ":dnd", "sp_vol", "99999"])
     assert values == {"334": "60", ":dnd": "0", "sp_vol": "8"}
     get = phone.calls_to("/cgi-bin/config_get")[0]
-    # The backlight timeout (1413) rides along to spot a dead session; it's
-    # left out of the result unless asked for.
-    assert get.kwargs["params"] == {"pvalues": "334,:dnd,sp_vol,99999,1413"}
+    assert get.kwargs["params"] == {"pvalues": "334,:dnd,sp_vol,99999"}
     assert get.headers["Cookie"] == f"sid={phone.sid}"
 
 
-async def test_probe_key_is_not_sent_twice() -> None:
+async def test_probe_key_rides_along() -> None:
+    # The LCD brightness (334) spots a dead session; it's left out of the
+    # result unless asked for.
     phone = FakePhone()
-    # 0 means "never": a value, so the session isn't taken for dead.
-    assert await _client(phone).async_get_values(["1413", "334"]) == {"1413": "0", "334": "60"}
+    assert await _client(phone).async_get_values(["1413"]) == {"1413": "0"}
     assert phone.calls_to("/cgi-bin/config_get")[0].kwargs["params"] == {"pvalues": "1413,334"}
 
 
@@ -194,7 +193,10 @@ def test_blank_session_fixture_is_detected() -> None:
     assert _is_blank_session(kicked)
     assert not _is_blank_session(live)
     # A handset without the probe setting answers it with no alias: not dead.
-    assert not _is_blank_session({"configs": [{"alias": "", "pvalue": "1413", "value": ""}]})
+    assert not _is_blank_session({"configs": [{"alias": "", "pvalue": "334", "value": ""}]})
+    # The GRP2612P does the same, but keeps answering runtime values.
+    assert _is_blank_session(load_fixture("grp2612p_1.0.13.122/config_get_logged_out"))
+    assert not _is_blank_session(load_fixture("grp2612p_1.0.13.122/config_get"))
 
 
 def test_session_expired_fixture_matches_1_0_3_40() -> None:
@@ -431,6 +433,38 @@ async def test_session_lost_after_idle_logs_in_again() -> None:
     clock.now += 600
     assert await client.async_get_values(["334"]) == {"334": "60"}
     assert phone.logins == 2
+
+
+@pytest.mark.parametrize(
+    ("last_ok", "died", "taken_over"),
+    [
+        (570, 600, False),  # polled every 30 s, as the GRP2612P expires it
+        (599, 602, False),
+        (601, 631, False),  # the poll at 10 minutes just made it
+        (540, 570, True),  # too young to have expired
+        (630, 660, True),  # outlived it, so this handset has no such lifetime
+    ],
+)
+async def test_session_ending_at_its_fixed_lifetime_is_not_a_takeover(
+    last_ok: float, died: float, taken_over: bool
+) -> None:
+    now = 1000.0
+    phone = FakePhone()
+    client = GrandstreamClient(
+        phone, HOST, USERNAME, PASSWORD, takeover_window=120, clock=lambda: now  # type: ignore[arg-type]
+    )
+    await client.async_get_values(["334"])
+    now = 1000.0 + last_ok
+    await client.async_get_values(["334"])
+    now = 1000.0 + died
+    phone.expire_session()
+    if taken_over:
+        with pytest.raises(SessionTakenOver):
+            await client.async_get_values(["334"])
+        assert phone.logins == 1
+    else:
+        assert await client.async_get_values(["334"]) == {"334": "60"}
+        assert phone.logins == 2
 
 
 async def test_no_takeover_window_always_logs_in_again() -> None:

@@ -19,8 +19,8 @@ the handset's own web UI (firmware 1.0.3.35) and verified against a WP826:
   change, over-length values) while still answering "success", so every write
   is read back.
 * An expired session shows up as HTTP 401 on ``api-*`` endpoints but as a
-  ``{"status": "session-expired"}`` body on ``config_get``. Firmware 1.0.1.71
-  instead answers ``config_get`` as usual with every value empty, so each read
+  ``{"status": "session-expired"}`` body on ``config_get``. WP826 firmware
+  1.0.1.71 and the GRP2612P (1.0.13.122) instead answer ``config_get`` as usual with every value empty, so each read
   also asks for a setting that is never empty and checks it.
 * With the screen dark, Wi-Fi power save can stall the TLS handshake, so
   transport errors are retried once.
@@ -29,6 +29,8 @@ the handset's own web UI (firmware 1.0.3.35) and verified against a WP826:
   ``takeover_window``, a session that dies that soon after a successful
   request raises ``SessionTakenOver`` instead of logging straight back in,
   which would end the other session in turn.
+* The GRP2612P (1.0.13.122) ends every session 10 minutes after login, however
+  busy it is. A session that dies at that age is taken as expired instead.
 """
 
 from __future__ import annotations
@@ -55,9 +57,14 @@ ROLE_USER = "user"
 
 _WRONG_PASSWORD = re.compile(r"^wrong(\d*)$")
 
-# Backlight timeout: a setting every WP826 firmware has and never leaves empty
-# (0 means "never"). Read with every config_get to spot a dead session.
-_SESSION_PROBE_KEY = "1413"
+# LCD brightness: a setting every model and firmware seen has and never leaves
+# empty. Read with every config_get to spot a dead session.
+_SESSION_PROBE_KEY = "334"
+
+# The GRP2612P's fixed session lifetime, in seconds, and how far off it an
+# expiry may look (request time, rounding).
+_SESSION_LIFETIME = 600
+_SESSION_LIFETIME_SLACK = 10
 
 
 class GrandstreamError(Exception):
@@ -119,10 +126,10 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _role_from(role_hash: str, sid: str) -> str | None:
-    """The handset reports the role only as sha256(role + sid)."""
+def _role_from(reported: str, sid: str) -> str | None:
+    """The WP826 reports the role as sha256(role + sid), the GRP2612P as is."""
     for role in (ROLE_ADMIN, ROLE_USER):
-        if _sha256(role + sid) == role_hash:
+        if reported in (role, _sha256(role + sid)):
             return role
     return None
 
@@ -191,6 +198,7 @@ class GrandstreamClient:
         # Looked up at call time, so a patched time.monotonic (tests) applies.
         self._clock = clock or (lambda: time.monotonic())
         self._last_ok: float | None = None
+        self._logged_in_at: float | None = None
 
     @property
     def host(self) -> str:
@@ -240,6 +248,7 @@ class GrandstreamClient:
         if not sid:
             raise CannotConnect("login succeeded without a session id")
         self._sid = sid
+        self._logged_in_at = self._clock()
         self._login_info = LoginInfo(
             mac=str(body.get("mac") or "").upper(),
             firmware=str(body.get("ver") or ""),
@@ -400,6 +409,20 @@ class GrandstreamClient:
             self._takeover_window is not None
             and self._last_ok is not None
             and self._clock() - self._last_ok < self._takeover_window
+            and not self._reached_lifetime()
+        )
+
+    def _reached_lifetime(self) -> bool:
+        """Whether the session turned 10 minutes old between its last good request and now.
+
+        Only that moment counts: on a handset without the fixed lifetime, an
+        older session that dies was still taken over.
+        """
+        if self._logged_in_at is None or self._last_ok is None:
+            return False
+        return (
+            self._last_ok - self._logged_in_at <= _SESSION_LIFETIME + _SESSION_LIFETIME_SLACK
+            and self._clock() - self._logged_in_at >= _SESSION_LIFETIME - _SESSION_LIFETIME_SLACK
         )
 
     async def _relogin(self, stale: str | None) -> None:
@@ -471,7 +494,7 @@ def _is_session_expired(payload: Any) -> bool:
 
 
 def _is_blank_session(payload: Any) -> bool:
-    """A config_get answer from a dead session on 1.0.1.71: aliases, no values.
+    """A config_get answer from a dead session, as some firmware gives it: aliases, no values.
 
     Only the probe key decides. A handset without that setting answers it with
     an empty alias too, and is never mistaken for a dead session.

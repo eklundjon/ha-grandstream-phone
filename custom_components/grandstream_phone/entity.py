@@ -34,6 +34,15 @@ def async_remove_entities(
             registry.async_remove(entity_id)
 
 
+def has_setting(coordinator: GrandstreamCoordinator, key: str) -> bool:
+    """Whether the handset has this setting, so its entity is worth creating.
+
+    A runtime value (``:dnd``) can't be ruled out: if it's missing, it may just
+    not be known yet, so its entity is created and stays unavailable until it is.
+    """
+    return key.startswith(":") or key in coordinator.data.values
+
+
 class GrandstreamEntity(CoordinatorEntity[GrandstreamCoordinator]):
     """An entity of one handset.
 
@@ -67,8 +76,8 @@ class GrandstreamEntity(CoordinatorEntity[GrandstreamCoordinator]):
 class GrandstreamValueEntity(GrandstreamEntity):
     """An entity backed by one handset setting or runtime value.
 
-    Unavailable when the handset doesn't report the setting, which is how an
-    untested model with a different settings layout shows up.
+    Unavailable while the handset doesn't report it. Settings missing at setup
+    don't get an entity at all; see has_setting().
     """
 
     _value_key: str

@@ -17,7 +17,7 @@ from .const import (
     KEY_RING_MODE,
 )
 from .coordinator import GrandstreamConfigEntry
-from .entity import GrandstreamValueEntity
+from .entity import GrandstreamValueEntity, has_setting
 
 PARALLEL_UPDATES = 1
 
@@ -97,6 +97,7 @@ async def async_setup_entry(
     async_add_entities(
         GrandstreamSelect(coordinator, description, description.value_key)
         for description in SELECTS
+        if has_setting(coordinator, description.value_key)
     )
 
 

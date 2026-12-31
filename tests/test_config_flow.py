@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from fnmatch import fnmatch
+from pathlib import Path
+
 import aiohttp
 import pytest
 from homeassistant import config_entries
@@ -10,8 +14,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
+from custom_components import grandstream_phone
 from custom_components.grandstream_phone.config_flow import _clean_host
-from custom_components.grandstream_phone.const import CONF_MODEL, DOMAIN
+from custom_components.grandstream_phone.const import (
+    CONF_MODEL,
+    DOMAIN,
+    SAME_FIRMWARE,
+    VERIFIED_MODELS,
+)
 
 from .conftest import UNIQUE_ID
 from .fake_phone import HOST, PASSWORD, SOURCE_MODEL, USERNAME, FakePhone
@@ -144,17 +154,42 @@ async def test_same_handset_new_address_updates_entry(
 
 
 async def test_untested_model_asks_first(hass: HomeAssistant, phone: FakePhone) -> None:
-    phone.model = "WP836"
+    phone.model = "GRP2670"
     result = await _start(hass)
     result = await _credentials(hass, result["flow_id"])
     assert result["step_id"] == "unverified_model"
-    assert result["description_placeholders"]["verified"] == "WP826"
+    assert result["description_placeholders"]["verified"] == "GRP2602P, GRP2612P, WP826"
     assert "device_support" in result["description_placeholders"]["report_url"]
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "WP836 10"
-    assert result["data"][CONF_MODEL] == "WP836"
+    assert result["title"] == "GRP2670 10"
+    assert result["data"][CONF_MODEL] == "GRP2670"
+
+
+@pytest.mark.parametrize(
+    ("model", "tested"), [("WP836", "WP826"), ("GRP2604P", "GRP2602P"), ("GRP2612W", "GRP2612P")]
+)
+async def test_untested_model_with_tested_firmware(
+    hass: HomeAssistant, phone: FakePhone, model: str, tested: str
+) -> None:
+    phone.model = model
+    result = await _start(hass)
+    result = await _credentials(hass, result["flow_id"])
+    assert result["step_id"] == "same_firmware"
+    assert result["description_placeholders"]["tested"] == tested
+    assert "device_support" in result["description_placeholders"]["report_url"]
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_MODEL] == model
+
+
+def test_same_firmware_lists_only_untested_models() -> None:
+    assert set(SAME_FIRMWARE) <= VERIFIED_MODELS
+    listed = [model for models in SAME_FIRMWARE.values() for model in models]
+    assert len(listed) == len(set(listed))
+    assert not VERIFIED_MODELS & set(listed)
 
 
 # ---- DHCP discovery -------------------------------------------------------- #
@@ -163,6 +198,45 @@ async def test_untested_model_asks_first(hass: HomeAssistant, phone: FakePhone) 
 def _dhcp(ip: str = HOST) -> DhcpServiceInfo:
     # The fake handset's MAC, as DHCP discovery reports it.
     return DhcpServiceInfo(ip=ip, hostname="wp826", macaddress=UNIQUE_ID.replace(":", ""))
+
+
+@pytest.mark.parametrize(
+    ("hostname", "mac", "found"),
+    [
+        ("WP826", "EC74D7000001", True),
+        ("GRP2602P", "EC74D7000001", True),
+        ("GRP2612P", "144CFF000001", True),
+        # Another maker's device, and another kind of Grandstream one.
+        ("GRP2612P", "001122000001", False),
+        ("GXW4216", "EC74D7000001", False),
+    ],
+)
+def test_dhcp_matchers(hostname: str, mac: str, found: bool) -> None:
+    manifest = json.loads((Path(grandstream_phone.__file__).parent / "manifest.json").read_text())
+    # Home Assistant compares lowercase hostnames and uppercase MACs.
+    matched = any(
+        fnmatch(hostname.lower(), matcher["hostname"]) and fnmatch(mac, matcher["macaddress"])
+        for matcher in manifest["dhcp"]
+        if "hostname" in matcher
+    )
+    assert matched is found
+
+
+@pytest.mark.parametrize(("model", "role"), [("GRP2602P", "user"), ("GRP2612P", "admin")])
+async def test_dhcp_discovers_desk_phone(
+    hass: HomeAssistant, phone: FakePhone, model: str, role: str
+) -> None:
+    getattr(phone, f"become_{model.lower()}")()
+    phone.role = role
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_DHCP}, data=_dhcp()
+    )
+    assert result["step_id"] == "credentials"
+    assert result["description_placeholders"]["model"] == model
+    # A tested model, so no warning before it's added.
+    result = await _credentials(hass, result["flow_id"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_MODEL] == model
 
 
 async def test_dhcp_discovers_handset(hass: HomeAssistant, phone: FakePhone) -> None:
@@ -291,44 +365,45 @@ async def test_reconfigure_unreachable(
     assert result["errors"] == {"base": "cannot_connect"}
 
 
-async def test_reconfigure_asks_for_credentials_the_new_address_rejects(
+async def test_reconfigure_with_a_new_password(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
 ) -> None:
     entry.add_to_hass(hass)
     phone.password = "changed too"
     result = await entry.start_reconfigure_flow(hass)
+    # No password entered: the saved one is tried, and rejected.
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: "192.168.1.88"}
     )
-    assert result["step_id"] == "reconfigure_credentials"
-    assert result["errors"] == {"base": "invalid_auth_attempts"}
-    assert result["description_placeholders"]["host"] == "192.168.1.88"
-
-    result = await _credentials(hass, result["flow_id"], password="still wrong")
-    assert result["step_id"] == "reconfigure_credentials"
+    assert result["step_id"] == "reconfigure"
     assert result["errors"] == {"base": "invalid_auth_attempts"}
 
-    result = await _credentials(hass, result["flow_id"], password="changed too")
-    assert result["type"] is FlowResultType.ABORT
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.88", CONF_PASSWORD: "changed too"}
+    )
     assert result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_HOST] == "192.168.1.88"
     assert entry.data[CONF_PASSWORD] == "changed too"
 
 
-async def test_reconfigure_credentials_for_another_handset_aborts(
+async def test_reconfigure_switches_accounts(
     hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry
 ) -> None:
     entry.add_to_hass(hass)
-    phone.password = "changed too"
-    phone.mac = "00:0B:82:AA:BB:CC"
+    phone.username, phone.role, phone.password = "admin", "admin", "the admin one"
     result = await entry.start_reconfigure_flow(hass)
+    # The saved password is the other account's, so it isn't tried.
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_HOST: "192.168.1.88"}
+        result["flow_id"], {CONF_HOST: HOST, CONF_USERNAME: "admin"}
     )
-    result = await _credentials(hass, result["flow_id"], password="changed too")
-    assert result["reason"] == "wrong_device"
-    assert entry.data[CONF_HOST] == HOST
-    assert entry.data[CONF_PASSWORD] == PASSWORD
+    assert result["errors"] == {CONF_PASSWORD: "password_required"}
+    assert not phone.calls
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST, CONF_USERNAME: "admin", CONF_PASSWORD: "the admin one"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert (entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]) == ("admin", "the admin one")
 
 
 async def test_reconfigure_locked_account_stays_on_the_address_form(

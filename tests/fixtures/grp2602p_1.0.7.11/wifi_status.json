@@ -1,0 +1,23 @@
+{
+  "response": "success",
+  "reason": "OK",
+  "status": {
+    "power": false,
+    "signal": 0,
+    "scanning": false,
+    "connecting": false,
+    "connected": false,
+    "connection": {
+      "ssid": "",
+      "freq": "",
+      "mac": "",
+      "bssid": "",
+      "keyMgmt": "",
+      "pairwiseCipher": "",
+      "groupCipher": "",
+      "state": "",
+      "netId": -1
+    },
+    "certNeed": []
+  }
+}
