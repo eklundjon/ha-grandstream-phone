@@ -301,6 +301,10 @@
     "urls_refused": {
       "title": "{name}: the handset refused its event URLs",
       "description": "Home Assistant is logged in to {name} as `{username}`, and the handset didn't let that account set its event URLs. Some models only accept them from `admin`. Until they're set, {name} is polled only, so short calls can be missed and call events don't fire.\n\nTo fix it, open the integration entry, choose ⋮ → **Reconfigure**, and enter `admin` and its password."
+    },
+    "urls_refused_admin": {
+      "title": "{name}: the handset refused its event URLs",
+      "description": "Home Assistant is logged in to {name} as `admin`, but the handset kept ignoring the event URLs it was sent. Until they're set, {name} is polled only, so short calls can be missed and call events don't fire.\n\nRestart the handset, then reload the integration entry (⋮ → **Reload**). If this notice comes back, please report it with a diagnostics download attached."
     }
   }
 }

@@ -10,23 +10,38 @@ flash write on the handset each time, and miss events during the restart.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from aiohttp import web
 from homeassistant.components import webhook
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, CONF_WEBHOOK_ID
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import Event, HassJob, HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.util import dt as dt_util
 
-from .api import GrandstreamClient, GrandstreamError, WriteRejected
+from .api import (
+    AccountLocked,
+    GrandstreamClient,
+    GrandstreamError,
+    InvalidAuth,
+    WriteRejected,
+)
 from .const import DOMAIN
 from .coordinator import GrandstreamConfigEntry, async_get_session
 from .push import EVENT_SLOTS, UrlTooLong, async_claim, async_release, build_event_urls
 
 _LOGGER = logging.getLogger(__name__)
+
+# Seconds to wait before each new try at claiming the slots. A handset out of
+# reach is tried at the last interval from then on; one that keeps refusing
+# the URLs gets a Repairs notice instead.
+CLAIM_RETRY_DELAYS = (60, 300, 900)
 
 
 def slots_in_use_issue_id(entry: GrandstreamConfigEntry) -> str:
@@ -124,9 +139,17 @@ async def async_claim_slots(
     try:
         result = await async_claim(coordinator.client, urls, webhook_id, take_over=take_over)
     except GrandstreamError as err:
-        _LOGGER.warning("Could not set %s's event URLs: %s", entry.title, err)
+        # Retries that fail too aren't worth another warning each.
+        level = logging.DEBUG if coordinator.push.state == "error" else logging.WARNING
+        _LOGGER.log(level, "Could not set %s's event URLs: %s", entry.title, err)
         coordinator.push.state = "error"
-        if isinstance(err, WriteRejected) and not coordinator.is_admin:
+        if isinstance(err, WriteRejected):
+            coordinator.push.error = "refused"
+        elif isinstance(err, (InvalidAuth, AccountLocked)):
+            coordinator.push.error = "auth"
+        else:
+            coordinator.push.error = "failed"
+        if coordinator.push.error == "refused" and not coordinator.is_admin:
             # The GRP2612P lets only `admin` change its event URLs.
             ir.async_create_issue(
                 hass,
@@ -143,6 +166,9 @@ async def async_claim_slots(
         return False
     ir.async_delete_issue(hass, DOMAIN, urls_refused_issue_id(entry))
 
+    if coordinator.push.state == "error":
+        _LOGGER.info("Set %s's event URLs after an earlier failure", entry.title)
+    coordinator.push.error = None
     coordinator.push.claimed = result.claimed
     coordinator.push.foreign = sorted(result.foreign)
     if result.foreign:
@@ -209,19 +235,83 @@ async def async_release_removed(hass: HomeAssistant, entry: GrandstreamConfigEnt
         await client.async_logout()
 
 
-async def async_sync_slots(hass: HomeAssistant, entry: GrandstreamConfigEntry) -> None:
+async def async_sync_slots(
+    hass: HomeAssistant, entry: GrandstreamConfigEntry, *, retries: int = 0
+) -> None:
     """Claim or release the handset's slots, whichever the device's state calls for.
 
     Decided under the lock, from the device's state then, so that when the
     device is disabled and re-enabled in quick succession, the last one wins.
+
+    A claim that fails is tried again later; ``retries`` counts those so far.
     """
     coordinator = entry.runtime_data
     async with coordinator.slots_lock:
+        coordinator.async_cancel_claim_retry()
         if device_disabled(hass, entry):
             coordinator.push.state = "disabled"
             await async_release_slots(hass, entry, coordinator.client)
         else:
             await async_claim_slots(hass, entry)
+            if coordinator.push.state == "error":
+                _async_claim_failed(hass, entry, retries)
+
+
+@callback
+def _async_claim_failed(hass: HomeAssistant, entry: GrandstreamConfigEntry, retries: int) -> None:
+    """Try again later, or tell the user when that's no use.
+
+    Setup is the only other time the slots are claimed, so without this one bad
+    moment (a handset asleep, or a GRP2612P that ignored the URLs right after it
+    was added) would leave pushed events off until the next restart.
+    """
+    coordinator = entry.runtime_data
+    if coordinator.push.error == "auth":
+        # Another try would count toward the lockout. The next poll asks the
+        # user to log in again, which reloads the entry.
+        return
+    if coordinator.push.error == "refused" and retries >= len(CLAIM_RETRY_DELAYS):
+        if coordinator.is_admin:  # for `user`, there's a notice since the first refusal
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                urls_refused_issue_id(entry),
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="urls_refused_admin",
+                translation_placeholders={"name": entry.title},
+            )
+        return
+    delay = CLAIM_RETRY_DELAYS[min(retries, len(CLAIM_RETRY_DELAYS) - 1)]
+    _async_retry_claim_in(hass, entry, delay, retries + 1)
+
+
+@callback
+def _async_retry_claim_in(
+    hass: HomeAssistant, entry: GrandstreamConfigEntry, delay: float, retries: int
+) -> None:
+    coordinator = entry.runtime_data
+
+    @callback
+    def retry(_now: datetime) -> None:
+        coordinator.cancel_claim_retry = None
+        if isinstance(coordinator.last_exception, ConfigEntryAuthFailed):
+            return  # waiting for the user to log in again
+        if coordinator.backoff_until is not None:
+            left = (coordinator.backoff_until - dt_util.utcnow()).total_seconds()
+            if left > 0:
+                # Someone else has the session; a claim would take it back.
+                _async_retry_claim_in(hass, entry, left + 1, retries)
+                return
+        entry.async_create_background_task(
+            hass,
+            async_sync_slots(hass, entry, retries=retries),
+            f"{DOMAIN} event URLs retry {entry.entry_id}",
+        )
+
+    coordinator.cancel_claim_retry = async_call_later(
+        hass, delay, HassJob(retry, cancel_on_shutdown=True)
+    )
 
 
 @callback

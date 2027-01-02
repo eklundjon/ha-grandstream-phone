@@ -6,6 +6,7 @@ are as observed on a WP826, firmware 1.0.3.35 (see fixtures/README.md).
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -14,12 +15,14 @@ import pytest
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
-from custom_components.grandstream_phone.api import GrandstreamClient
+from custom_components.grandstream_phone.api import GrandstreamClient, InvalidAuth
 from custom_components.grandstream_phone.const import DOMAIN
 from custom_components.grandstream_phone.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -35,7 +38,7 @@ from custom_components.grandstream_phone.push import (
 
 from .conftest import UNIQUE_ID
 from .fake_phone import EVENT_SLOT_KEYS, HOST, PASSWORD, USERNAME, FakePhone
-from .ha_compat import MockConfigEntry
+from .ha_compat import MockConfigEntry, async_fire_time_changed
 
 INTERNAL_URL = "http://192.168.1.10:8123"
 FOREIGN = "http://192.168.1.99:8123/api/webhook/someone-elses?e=x"
@@ -253,6 +256,152 @@ async def test_unreachable_during_claim_does_not_fail_setup(
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data.push.state == "error"
+
+
+# ---- trying again after a failed claim --------------------------------------- #
+
+
+async def _later(hass: HomeAssistant, freezer, seconds: float) -> None:
+    freezer.tick(seconds)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _claim_writes(phone: FakePhone) -> int:
+    return sum("8310" in values for values in _writes(phone))
+
+
+def _refused_issue(hass: HomeAssistant, entry: MockConfigEntry) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"urls_refused_{entry.entry_id}")
+
+
+async def test_ignored_urls_are_set_on_the_next_try(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None, freezer
+) -> None:
+    # A GRP2612P did this right after it was added: "success", nothing set.
+    phone.role = "admin"
+    phone.ignored_writes = set(EVENT_SLOT_KEYS)
+    await _setup(hass, entry)
+    push = entry.runtime_data.push
+    assert (push.state, push.error) == ("error", "refused")
+    assert _refused_issue(hass, entry) is None  # not worth a notice yet
+
+    phone.ignored_writes = set()
+    await _later(hass, freezer, 61)
+    assert (push.state, push.error) == ("active", None)
+    assert set(_ours(phone, entry)) == set(EVENT_SLOT_KEYS)
+
+    await _later(hass, freezer, 3600)
+    assert _claim_writes(phone) == 2  # and that's the end of it
+
+
+async def test_urls_refused_every_time_raise_a_notice(
+    hass: HomeAssistant,
+    phone: FakePhone,
+    entry: MockConfigEntry,
+    internal_url: None,
+    freezer,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    phone.role = "admin"
+    phone.ignored_writes = set(EVENT_SLOT_KEYS)
+    await _setup(hass, entry)
+    for delay in (61, 301):
+        await _later(hass, freezer, delay)
+        assert _refused_issue(hass, entry) is None
+    await _later(hass, freezer, 901)
+    issue = _refused_issue(hass, entry)
+    assert issue is not None and issue.translation_key == "urls_refused_admin"
+
+    await _later(hass, freezer, 3600)
+    assert _claim_writes(phone) == 4  # gave up
+    warnings = [r for r in caplog.records if r.levelname == "WARNING" and "event URLs" in r.message]
+    assert len(warnings) == 1
+
+    phone.ignored_writes = set()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.push.state == "active"
+    assert _refused_issue(hass, entry) is None
+
+
+async def test_an_unreachable_handset_is_tried_until_it_answers(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None, freezer
+) -> None:
+    original = phone._answer
+
+    def flaky(method, path, kwargs):
+        if path == "/cgi-bin/config_get" and "8310" in kwargs["params"]["pvalues"]:
+            raise aiohttp.ClientError("gone")
+        return original(method, path, kwargs)
+
+    phone._answer = flaky  # type: ignore[method-assign]
+    await _setup(hass, entry)
+    for delay in (61, 301, 901, 901, 901):
+        await _later(hass, freezer, delay)
+    assert entry.runtime_data.push.error == "failed"
+    assert _refused_issue(hass, entry) is None
+
+    phone._answer = original  # type: ignore[method-assign]
+    await _later(hass, freezer, 901)
+    assert entry.runtime_data.push.state == "active"
+
+
+async def test_no_new_try_after_a_rejected_login(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None
+) -> None:
+    # Each one would count toward the handset's lockout.
+    with patch(
+        "custom_components.grandstream_phone.event_urls.async_claim", side_effect=InvalidAuth("wrong4", 4)
+    ):
+        await _setup(hass, entry)
+    assert entry.runtime_data.push.error == "auth"
+    assert entry.runtime_data.cancel_claim_retry is None
+
+
+async def test_no_new_try_while_waiting_for_a_new_password(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None, freezer
+) -> None:
+    phone.ignored_writes = set(EVENT_SLOT_KEYS)
+    await _setup(hass, entry)
+    phone.ignored_writes = set()
+    entry.runtime_data.last_exception = ConfigEntryAuthFailed()
+    with patch.object(entry.runtime_data, "_async_poll", side_effect=ConfigEntryAuthFailed):
+        await _later(hass, freezer, 61)
+    assert _claim_writes(phone) == 1
+
+
+async def test_the_next_try_waits_out_a_back_off(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None, freezer
+) -> None:
+    phone.ignored_writes = set(EVENT_SLOT_KEYS)
+    await _setup(hass, entry)
+    phone.ignored_writes = set()
+    # Someone logged in to the web interface: trying now would kick them out.
+    entry.runtime_data.backoff_until = dt_util.utcnow() + timedelta(seconds=200)
+    await _later(hass, freezer, 61)
+    assert _claim_writes(phone) == 1
+    await _later(hass, freezer, 150)
+    assert _claim_writes(phone) == 2
+    assert entry.runtime_data.push.state == "active"
+
+
+@pytest.mark.parametrize("how", ["unload", "disable device"])
+async def test_no_new_try_once_the_entry_or_device_is_off(
+    hass: HomeAssistant, phone: FakePhone, entry: MockConfigEntry, internal_url: None, freezer, how: str
+) -> None:
+    phone.ignored_writes = set(EVENT_SLOT_KEYS)
+    await _setup(hass, entry)
+    phone.ignored_writes = set()
+    if how == "unload":
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    else:
+        registry = dr.async_get(hass)
+        device = dr.async_entries_for_config_entry(registry, entry.entry_id)[0]
+        registry.async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    await _later(hass, freezer, 1000)
+    assert _ours(phone, entry) == {}
 
 
 # ---- releasing ---------------------------------------------------------------- #

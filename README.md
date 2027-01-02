@@ -115,6 +115,7 @@ The handset can request a URL whenever something happens: a call comes in, is an
 
 - **The handset has to reach Home Assistant** on your network, at Home Assistant's local URL (Settings → System → Network, or the address Home Assistant detects if that's unset). HTTP and HTTPS both work: the handset doesn't check Home Assistant's certificate, so a self-signed one is fine (tested on 1.0.3.40). If there's nothing usable, a Repairs notice says so and the handset is polled only.
 - **The account has to be allowed to set the URLs.** On the WP826 either one is; the GRP2612P only takes them from `admin`. If the handset refuses, a Repairs notice says so and the handset is polled only.
+- **If setting the URLs fails, it tries again**, waiting 1, then 5, then 15 minutes (e.g. the handset was asleep, or ignored them, which a GRP2612P did once right after it was added). After that, a handset that's out of reach is tried every 15 minutes. One that still refuses gets a Repairs notice.
 - **It only takes empty URLs, or ones it set itself.** A URL that points somewhere else (another Home Assistant instance with the same handset, or something you set up by hand) is left alone, with a Repairs notice naming the events. The notice offers to take them over.
 - **It removes its URLs when you disable the device or the integration entry, or delete the entry**, so another instance can claim the handset. A restart or reload leaves them in place.
 - **What arrives:**

@@ -12,7 +12,7 @@ from typing import Any
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -137,6 +137,9 @@ class PushStatus:
     claimed: list[str] = field(default_factory=list)
     foreign: list[str] = field(default_factory=list)
     last_event: PushEvent | None = None
+    # Why, with state "error". refused: the handset answered "success" but kept
+    # its old URLs, auth: it rejected the login, failed: anything else.
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -274,6 +277,8 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
         # Held while claiming or releasing the handset's event URLs, so a quick
         # disable and re-enable of the device can't interleave the two.
         self.slots_lock = asyncio.Lock()
+        # Cancels the next try at claiming the event URLs, while one is due.
+        self.cancel_claim_retry: CALLBACK_TYPE | None = None
         self.battery_event: BatteryEvent | None = None
         self.accounts: list[SipAccount] = []
         self.model = ""
@@ -570,7 +575,14 @@ class GrandstreamCoordinator(DataUpdateCoordinator[GrandstreamData]):
                 self._calls.remove(call)
         return {"number": number, "name": name}
 
+    @callback
+    def async_cancel_claim_retry(self) -> None:
+        if self.cancel_claim_retry is not None:
+            self.cancel_claim_retry()
+            self.cancel_claim_retry = None
+
     async def async_shutdown(self) -> None:
+        self.async_cancel_claim_retry()
         await super().async_shutdown()
         await self.client.async_logout()
 
