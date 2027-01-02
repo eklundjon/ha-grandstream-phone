@@ -64,6 +64,14 @@ def sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+# The ways a handset answers requests on a session that has ended. Not captured
+# for a logout: assumed to be the same there.
+DEAD_SESSION_ANSWERS = (
+    (401, "<html><body><h1>Unauthorized</h1></body></html>"),
+    (200, load_fixture("config_get_session_expired")),
+)
+
+
 @dataclass
 class Call:
     method: str
@@ -164,6 +172,8 @@ class FakePhone:
     defines: dict[str, Any] = field(default_factory=dict)
     # Report the role at login as is (GRP2612P) instead of hashed (WP826).
     plain_role: bool = False
+    # Answer to a logout, as (status, payload), instead of "success".
+    logout_answer: tuple[int, Any] | None = None
     calls: list[Call] = field(default_factory=list)
     sid: str | None = None
     logins: int = 0
@@ -243,6 +253,8 @@ class FakePhone:
         if path == "/cgi-bin/dologin":
             return self._dologin(kwargs["data"])
         if path == "/cgi-bin/dologout":
+            if self.logout_answer is not None:
+                return self.logout_answer
             self.sid = None
             return 200, {"response": "success", "body": "logout"}
 

@@ -263,6 +263,8 @@ class GrandstreamClient:
             return
         try:
             await self._request("POST", "/cgi-bin/dologout", form={}, retry=False)
+        except _SessionExpired:
+            _LOGGER.debug("Logout from %s: the session had already ended", self._host)
         except GrandstreamError as err:
             _LOGGER.debug("Logout from %s failed: %s", self._host, err)
         finally:

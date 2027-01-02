@@ -29,6 +29,7 @@ from custom_components.grandstream_phone.api import (
 )
 
 from .fake_phone import (
+    DEAD_SESSION_ANSWERS,
     HOST,
     NONCE,
     PASSWORD,
@@ -339,6 +340,16 @@ async def test_logout_failure_is_swallowed() -> None:
     client = _client(phone)
     await client.async_login()
     phone.transport_errors = [aiohttp.ClientError("gone")]
+    await client.async_logout()
+    assert client._sid is None
+
+
+@pytest.mark.parametrize("answer", DEAD_SESSION_ANSWERS)
+async def test_logout_of_a_dead_session_is_swallowed(answer: tuple[int, Any]) -> None:
+    phone = FakePhone()
+    client = _client(phone)
+    await client.async_login()
+    phone.logout_answer = answer
     await client.async_logout()
     assert client._sid is None
 
