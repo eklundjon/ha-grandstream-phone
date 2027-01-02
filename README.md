@@ -32,7 +32,7 @@ This is an unofficial integration, not affiliated with or endorsed by Grandstrea
 | WP826 | 1.0.3.40 | Verified 2026-11-23 as `user`: every entity, settings writes, pushed events (incoming, outgoing and intercom calls, DND, battery) | [@eklundjon](https://github.com/eklundjon) |
 | WP826 | 1.0.3.35 | Verified 2026-10-04: every entity, setup, re-authentication | [@eklundjon](https://github.com/eklundjon) |
 | WP826 | 1.0.1.87 | Verified 2026-10-04 as `user`: every entity, setup, pushed events | [@eklundjon](https://github.com/eklundjon) |
-| WP826 | 1.0.1.71 | Verified 2026-11-22 as `user`: every entity, setup, pushed events. Needs this release or later: earlier ones stop polling after the handset's session ends, and report no level with battery events | [@eklundjon](https://github.com/eklundjon) |
+| WP826 | 1.0.1.71 | Verified 2026-11-22 as `user`: every entity, setup, pushed events. Needs version 0.2.3 or later of this integration: earlier ones stop polling after the handset's session ends, and report no level with battery events | [@eklundjon](https://github.com/eklundjon) |
 | GRP2602P | 1.0.7.74 | Verified 2026-12-24 as `user`: settings writes, pushed events (incoming, outgoing, declined and intercom calls, DND), voicemail count | [@eklundjon](https://github.com/eklundjon) |
 | GRP2602P | 1.0.7.11 | Verified 2026-12-24 as `user`: settings writes, pushed events (incoming, outgoing, declined and intercom calls, DND), voicemail count | [@eklundjon](https://github.com/eklundjon) |
 | GRP2612P | 1.0.15.23 | Verified 2026-12-24 as `admin`: settings writes (except DND and the speaker/earpiece volumes), pushed events (incoming, outgoing and intercom calls, DND). See [what it doesn't do](#known-limitations) | [@eklundjon](https://github.com/eklundjon) |
