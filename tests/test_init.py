@@ -5,6 +5,9 @@ The fake handset is modeled on a WP826, firmware 1.0.3.35 (fixtures/README.md).
 
 from __future__ import annotations
 
+import logging
+from typing import Any
+
 import aiohttp
 import pytest
 from homeassistant import config_entries
@@ -27,6 +30,7 @@ from custom_components.grandstream_phone.diagnostics import (
 
 from .conftest import UNIQUE_ID
 from .fake_phone import (
+    DEAD_SESSION_ANSWERS,
     HOST,
     PASSWORD,
     SOURCE_FIRMWARE,
@@ -151,6 +155,25 @@ async def test_unload_logs_out(hass: HomeAssistant, phone: FakePhone, entry: Moc
     assert entry.state is ConfigEntryState.NOT_LOADED
     assert phone.calls_to("/cgi-bin/dologout")
     assert phone.sid is None
+
+
+@pytest.mark.parametrize("answer", DEAD_SESSION_ANSWERS)
+@pytest.mark.parametrize("action", ["async_reload", "async_remove"])
+async def test_unload_with_a_dead_session_logs_no_error(
+    hass: HomeAssistant,
+    phone: FakePhone,
+    entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+    action: str,
+    answer: tuple[int, Any],
+) -> None:
+    await _setup(hass, entry)
+    phone.logout_answer = answer
+    caplog.clear()
+    await getattr(hass.config_entries, action)(entry.entry_id)
+    await hass.async_block_till_done()
+    assert phone.calls_to("/cgi-bin/dologout")
+    assert not [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
 
 
 # ---- polling --------------------------------------------------------------- #
